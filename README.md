@@ -11,6 +11,10 @@ Gathering.
 **Play it:** serve this repo as static files and open `index.html`.
 No build step, no external CDNs — everything is vendored.
 
+The first time you press Begin, a short legend plays (tap or press any key for
+the next scene, or Skip). After that it's under "Watch the legend" on the
+title screen.
+
 ## Controls
 
 | | Desktop | Touch |
