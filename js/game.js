@@ -1571,9 +1571,9 @@ export class Game {
         bump({ position: { x: dg.position.x + fx * s, z: dg.position.z + fz * s } }, 0.7);
       }
     }
-    // The log is too narrow to pass a follower, especially when turning back.
+    // The player can't steer around followers on the log or during a forced mist retreat.
     const bridge = this.world.bridge;
-    const makeRoom = this.gathering || bridge.deckAt(x, z, feetY) !== null;
+    const makeRoom = this.lost || this.gathering || bridge.deckAt(x, z, feetY) !== null;
     const yieldsToPlayer = (f) => {
       if (f.state !== 'following') return false;
       const p = f.cr.group.position;

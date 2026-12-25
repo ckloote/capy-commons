@@ -77,6 +77,25 @@ test('without a songbird, no hurry or hopping gets you through the mist', async 
   }
 });
 
+test('the forced retreat through the mist can pass the parade', async (t) => {
+  const { capy, game, mist, p, key, tick } = await setup(t);
+  capy.teleport(MIST_ISLE.x, MIST_ISLE.z + MIST_R + 2);
+  capy.setCam(0);
+  for (const id of ['tapir', 'caiman']) {
+    const friend = game.friends.find(f => f.cfg.id === id);
+    friend.state = 'following';
+    game.followers.push(friend);
+    friend.cr.group.position.copy(p).z += 3 * game.followers.length;
+  }
+
+  key('KeyW', true);
+  for (let i = 0; i < 60 && !game.lost; i++) tick();
+  key('KeyW', false);
+  assert.ok(game.lost);
+  for (let i = 0; i < 100 && game.lost; i++) tick();
+  assert.ok(!game.lost && mist.dist(p) > MIST_R);
+});
+
 test('a turtle is no guide, a songbird is, and reaching the isle lifts the mist', async (t) => {
   const { capy, game, mist, p, tick, recruit, follow } = await setup(t);
   const start = pathPoint(0.1);
