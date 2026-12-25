@@ -63,6 +63,11 @@ and press E / 🐾 to ride there on its back while your parade swims behind.
 Press again to hop off early. It waits wherever you leave it, and a squeak
 by the sea calls it back to you.
 
+**An old log stands on the north-east shore,** beside a big stone plate with
+a paw print on it. Pile six animals onto the plate (you and any little
+riders count) and see what the log does. Lookout Rock, across the water, is a
+lovely place to sit.
+
 **There's more out there.** Look out from the beaches: the Commons isn't
 alone. Steaming stone terraces lie to the northeast, rice paddies to the
 south, and a river island to the west, with a couple of palm islets in

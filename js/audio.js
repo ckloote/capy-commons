@@ -66,6 +66,18 @@ export class Sound {
     const t = this._now();
     this._tone(220, t, 0.15, { type: 'triangle', gain: 0.1, glideTo: 190 });
   }
+  thud() {   // the log lands: a deep knock and a scatter of grit
+    if (!this.ctx) return;
+    const t = this._now();
+    this._tone(95, t, 0.5, { type: 'sine', gain: 0.3, glideTo: 45 });
+    this._tone(170, t, 0.18, { type: 'triangle', gain: 0.14, glideTo: 80 });
+    this._tone(80, t + 0.32, 0.25, { type: 'sine', gain: 0.12, glideTo: 50 });
+  }
+  creak() {
+    if (!this.ctx) return;
+    const t = this._now();
+    this._tone(150, t, 0.4, { type: 'sawtooth', gain: 0.03, glideTo: 210, attack: 0.1 });
+  }
   splash() {
     if (!this.ctx) return;
     const t = this._now();

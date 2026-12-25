@@ -219,8 +219,9 @@ springs, rice paddies, riverbank); narrative hook: the annual pilgrimage to
    ferry dependency.
    ✅ Fallback shipped early in commit 13: the rescue, plus a dolphin that
    swims beside you and tows you faster (a taste of the ferry).
-   ✅ The ferry ride to the other islands shipped in commit 28. Left in
-   Phase 4: the three gate puzzles.
+   ✅ The ferry ride to the other islands shipped in commit 28. The log
+   bridge ✅ shipped in commit 29. Left in Phase 4: the misty path and the
+   reed wall (which needs a new spot: the riverbank is an island now).
 5. **Narrative framing.** Opening vignette of the Gathering legend, elder
    capybara NPC as tutorial, finale reworked so *every* creature settles in.
 6. **Persistence & polish.** localStorage save/continue, instancing perf
@@ -849,6 +850,29 @@ springs, rice paddies, riverbank); narrative hook: the annual pilgrimage to
     finale; zero JS errors.
   - Known: a ride that *starts* inside the river can skim shallow water for
     a moment by the bank.
+
+- **Commit 29 (Phase 4): The log bridge to Lookout Rock.**
+  - *Why a sea stack:* everyone can swim, so a bridge over plain water gates
+    nothing. Lookout Rock (34.5, −59.8) has sheer cliffs; the log is the only
+    way up. Optional, like the other islands: the Gathering doesn't need it.
+  - *Plate:* radius 3, on the NE shore. Stand still on it
+    and the parade climbs on (`gathering`: followers take spots in two rings
+    instead of the trail, and stop being solid so they can't pen you in).
+    6 animals counting you, riders and found ducklings (`PLATE_NEED`), held
+    0.8 s. After the finale you alone are enough, so it can't be missed.
+  - *Log:* solid while it stands; falls in 1.5 s, bounces, stays down.
+  - *Up top:* a blossom tree, 6 flowers (two necklaces), +5 zen/s sitting
+    still (`LOOKOUT_CALM`).
+  - *Two levels:* `heightAt` stays one height per spot. `world.groundAt(x, z,
+    y)` adds the plate and the log's deck, and `collide` takes a feet height
+    `y`: near deck height you walk on the log, well below it you swim under.
+    Soft rails keep everyone on the log and on the rock.
+  - The dolphin's routes avoid the rock and the log (`world.seaBlocks`).
+  - Verified headless: 4 animals too few, 9 lower it; no way up from the
+    water from 24 sides or from under the log; 72 walks across the top with
+    no falls; a parade of 14 over and back three times, none lost or
+    swimming; ferry playthrough and finale; zero JS errors.
+    `tests/bridge.test.mjs` covers the rules.
 
 ### Status: feature-complete (as the v1 fetch-quest game)
 Remaining niceties if time allows: idle capybara ear wiggles, more ambient

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { BUILDERS, makeDuckling, makeOcelot, makeDolphin, makeTurtle, makeFrog, makeSongbird, makeCousin } from './creatures.js';
 import { heightAt, GROVE, ISLAND_R, ISLANDS, PADDY, SEA_R } from './world.js';
 import { SeaRoutes, along } from './ferry.js';
+import { PLATE_R } from './bridge.js';
 
 // ---------- emoji sprite helper ----------
 const spriteCache = {};
@@ -130,6 +131,10 @@ const DOLPHIN = { x: -53.4, z: 9.4, seaX: -0.985, seaZ: 0.174, helpersNeeded: 3 
 // high the capybara sits above the dolphin's origin
 const FERRY_SPEED = 12, FERRY_SEAT = 0.62, BOARD_RANGE = 3.2;
 const FERRY_ICON = { home: '🌿', terraces: '♨️', paddies: '🌾', riverbank: '🏞️' };
+
+// the log bridge (phase 4): animals needed on the stone plate, you included
+const PLATE_NEED = 6;
+const LOOKOUT_CALM = 5;     // extra zen/s for sitting still up on Lookout Rock
 
 // phase 2 trust: calm is transferred, not radiated. Sitting still near a
 // friend fills their trust over ~8s and spends your zen by how skittish
@@ -346,6 +351,9 @@ export class Game {
     this.look = { x: 0, z: -1 };  // set by main: which way the camera faces
     this.ferry = null;            // { stop, path, dock, s, … } while riding the dolphin
     this.ferryOffer = null;       // the stop E would take you to right now
+    this.plateCount = 0;          // animals on the stone plate right now
+    this.plateHold = 0;           // how long there have been enough
+    this.gathering = false;       // the parade is piling onto the plate
     this.rushUntil = -99;         // the parade swims hard until it has caught up with a ferry ride
     this.dolphinTow = false;      // read by main: swimming beside the dolphin is faster
     this.playerSwimming = false;  // set by main each frame
@@ -592,6 +600,7 @@ export class Game {
       if (dx * dx + dz * dz < 1.69) this._pickFlower(fl, t, player);
     }
 
+    this._updateBridge(dt, t, player, playerMoving);
     const rush = this.ferry || t < this.rushUntil;   // keeping up with a ferry ride
     // lost ducklings: run to player when near, then follow loosely
     for (const d of this.ducklings) {
@@ -630,7 +639,10 @@ export class Game {
     for (const fw of this.followers) {
       lineBack += (fw.space || 1.8) + 0.6;
       if (fw.state !== 'following' && fw.state !== 'withDuck') continue;
-      if (this.sampleTrail(lineBack, target)) {
+      if (this.gathering) {
+        this._plateSpot(this.followers.indexOf(fw), target);
+        this._moveToward(fw, target, dt, t, 2.2, 8.2);
+      } else if (this.sampleTrail(lineBack, target)) {
         target.y = 0;
         this._moveToward(fw, target, dt, t, rush ? 2.6 : 1.4, rush ? 15 : 8.2);
       }
@@ -1380,6 +1392,56 @@ export class Game {
     toast('SPLASH! The dolphin is free! It clicks a happy thank-you and leaps for joy. 🐬💙  (Swim out to say hi!)', 5500);
   }
 
+  // ----- the log bridge: pile the parade onto the stone plate -----
+  _plateNeed() { return this.finaleStarted ? 1 : PLATE_NEED; }   // once everyone's home, you're enough
+
+  _plateSpot(i, out) {
+    // two rings round the middle, filled from the inside
+    const P = this.world.bridge.plate, inner = i < 7;
+    const a = inner ? (i / 7) * Math.PI * 2 : ((i - 7) / 12) * Math.PI * 2 + 0.2;
+    const r = PLATE_R * (inner ? 0.5 : 0.85);
+    return out.set(P.x + Math.cos(a) * r, 0, P.z + Math.sin(a) * r);
+  }
+
+  _updateBridge(dt, t, player, moving) {
+    const B = this.world.bridge, p = player.position;
+    if (B.update(dt, t) === 'landed') {
+      this.sound.thud();
+      const far = new THREE.Vector3(B.b.x, B.b.y + 0.3, B.b.z);
+      this.particles.burst('💨', far, { count: 8, size: 0.6, spread: 2 });
+      for (let k = 0.25; k < 0.9; k += 0.2) {
+        this.particles.burst('🍃', far.clone().lerp(new THREE.Vector3(B.a.x, B.a.y, B.a.z), k), { count: 3, size: 0.35 });
+      }
+      for (const fw of this.followers) fw.hopAt = t + 0.1 + Math.random() * 0.4;
+      toast('THUMP! The old log is a bridge now. Lead everyone across to Lookout Rock! 🪵🎉', 5000);
+    }
+    this.gathering = false;
+    this.plateCount = 0;
+    if (B.state !== 'up') return;
+    const here = !this.ferry && B.onPlate(p.x, p.z);
+    if (!this.plateTold && Math.hypot(p.x - B.plate.x, p.z - B.plate.z) < 11) {
+      this.plateTold = true;
+      toast('A big stone plate, and an old log standing beside it… Is that a paw print? 🐾', 4600);
+    }
+    if (here) {
+      // stand still and the parade climbs on; walk off and they follow as usual
+      this.gathering = !moving;
+      const pack = [...this.followers, ...this.ducklings.filter((d) => d.state === 'following')];
+      this.plateCount = 1 + this._riderCount() +
+        pack.filter((f) => B.onPlate(f.cr.group.position.x, f.cr.group.position.z, 0.3)).length;
+    }
+    const need = this._plateNeed();
+    B.press = Math.min(1, this.plateCount / need);
+    if (this.plateCount > (this._plateWas || 0)) this.sound.creak();
+    this._plateWas = this.plateCount;
+    this.plateHold = this.plateCount >= need ? this.plateHold + dt : 0;
+    if (this.plateHold > 0.8) {
+      this.sound.rune();
+      B.release();
+      toast('Creeeak… the plate sinks, the vines let go, and… 🪵', 1600);
+    }
+  }
+
   // ----- zen -----
   _updateZen(dt, t, player, moving, springD) {
     // ambient regen is generous below the set point, a trickle above it
@@ -1389,6 +1451,7 @@ export class Game {
     let delta = this.calmDrain ? 0
       : this.napping ? 8 : (moving ? (belowSet ? 0.3 : 0) : (belowSet ? 1.2 : 0.15));
     if (springD < 3.4) delta += 6;
+    if (!moving && player.position.y > 2 && this.world.islandAt(player.position.x, player.position.z)?.id === 'lookout') delta += LOOKOUT_CALM;
     // chaos zones: gentle, legible, and always parked next to something you want
     for (const zone of this.world.chaosZones) {
       const zd = Math.hypot(player.position.x - zone.x, player.position.z - zone.z);
@@ -1444,7 +1507,7 @@ export class Game {
   }
 
   // push (x,z) out of dynamic bodies (ocelot + friends); `skip` excludes self
-  separate(x, z, r, skip) {
+  separate(x, z, r, skip, feetY) {
     const bump = (bg, br) => {
       const dx = x - bg.position.x, dz = z - bg.position.z;
       const min = br + r;
@@ -1464,11 +1527,19 @@ export class Game {
         bump({ position: { x: dg.position.x + fx * s, z: dg.position.z + fz * s } }, 0.7);
       }
     }
+    // The log is too narrow to pass a follower, especially when turning back.
+    const bridge = this.world.bridge;
+    const makeRoom = this.gathering || bridge.deckAt(x, z, feetY) !== null;
+    const yieldsToPlayer = (f) => {
+      if (f.state !== 'following') return false;
+      const p = f.cr.group.position;
+      return makeRoom || bridge.deckAt(p.x, p.z, p.y) !== null;
+    };
     for (const f of this.friends) {
-      if (f.cr !== skip) bump(f.cr.group, Math.min(f.cr.shadowR, 1.1) * 0.7);
+      if (f.cr !== skip && !yieldsToPlayer(f)) bump(f.cr.group, Math.min(f.cr.shadowR, 1.1) * 0.7);
     }
     for (const c of this.critters) {
-      if (c.cfg.kind === 'cousin' && c.cr !== skip) bump(c.cr.group, 0.5);
+      if (c.cfg.kind === 'cousin' && c.cr !== skip && !yieldsToPlayer(c)) bump(c.cr.group, 0.5);
     }
     return { x, z };
   }
@@ -1486,7 +1557,7 @@ export class Game {
         // wriggling free of a wedge: ignore obstacles briefly
         fw._noClipT -= dt;
       } else {
-        const solid = this.world.collide(nx, nz, Math.min(fw.cr.shadowR, 0.8) * 0.7);
+        const solid = this.world.collide(nx, nz, Math.min(fw.cr.shadowR, 0.8) * 0.7, g.position.y, g.position);
         nx = solid.x; nz = solid.z;
       }
       if (fw.landOnly && heightAt(nx, nz) < 0.08) {
@@ -1520,7 +1591,7 @@ export class Game {
     }
     // wade on the floor while it's shallow for this species, float once it isn't
     const cr = fw.cr;
-    const h = heightAt(g.position.x, g.position.z);
+    const h = this.world.groundAt(g.position.x, g.position.z, g.position.y);
     const swimming = !fw.landOnly && -h >= cr.swimSink;
     if (swimming && !cr.swimming) {
       this.particles.burst('💧', g.position.clone().setY(0.3), { count: 3, size: 0.25, up: 1.6 });
@@ -1567,6 +1638,21 @@ export class Game {
       $('prompt-line').textContent = this.ferry ? `Press ${actKey()} to hop off early.`
         : `Press ${actKey()} to ride to ${isl.name} ${FERRY_ICON[isl.id]}. Look around to pick another island.`;
       $('prompt-progress').style.display = 'none';
+      return;
+    }
+    const B = this.world.bridge;
+    if (B.state === 'up' && B.onPlate(playerPos.x, playerPos.z)) {
+      const need = this._plateNeed(), n = Math.min(this.plateCount, need);
+      card.classList.add('show');
+      $('prompt-name').textContent = `Old Stone Plate 🐾 ${n}/${need}`;
+      $('prompt-line').textContent = n >= need ? 'It’s moving!'
+        : this.followers.length + this._riderCount() + this.countDucklingsFollowing() + 1 >= need
+          ? 'It sinks a little under your weight. Stand still and let your parade pile on!'
+          : `It sinks a little, but you’re too light. Come back with a bigger parade: ${need} animals, counting you and any little riders.`;
+      const bar = $('prompt-progress');
+      bar.style.display = 'block';
+      bar.classList.remove('paused');
+      bar.firstElementChild.style.width = (100 * n / need).toFixed(0) + '%';
       return;
     }
     const f = this.nearestActionable(playerPos);
