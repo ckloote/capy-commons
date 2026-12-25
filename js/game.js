@@ -1330,7 +1330,8 @@ export class Game {
   _callDolphin(player, t) {
     const D = this.dolphin, p = D.cr.group.position;
     if (D.state !== 'free') return;
-    if (Math.hypot(player.position.x - p.x, player.position.z - p.z) < BOARD_RANGE) {
+    const pd = Math.hypot(player.position.x - p.x, player.position.z - p.z);
+    if (pd < BOARD_RANGE) {
       if (!D.companion && D.leapT < 0) D.leapAt = t;    // hello!
       return;
     }
@@ -1339,7 +1340,8 @@ export class Game {
     D.state = 'called';
     D.companion = false;
     D.path = path; D.s = 0; D.leapT = -1;
-    toast('A happy click answers from across the water. The dolphin is on its way! 🐬', 3600);
+    // already playing close by: it just comes over and leaps, no announcement
+    if (pd >= 14) toast('A happy click answers from across the water. The dolphin is on its way! 🐬', 3600);
   }
 
   _updateCalled(dt, t) {
