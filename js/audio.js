@@ -73,6 +73,13 @@ export class Sound {
     this._tone(170, t, 0.18, { type: 'triangle', gain: 0.14, glideTo: 80 });
     this._tone(80, t + 0.32, 0.25, { type: 'sine', gain: 0.12, glideTo: 50 });
   }
+  birdsong() {
+    if (!this.ctx) return;
+    const t = this._now();
+    [2100, 2500, 2300, 2800].forEach((f, i) => {
+      this._tone(f, t + i * 0.13, 0.12, { type: 'sine', gain: 0.045, glideTo: f * 1.15 });
+    });
+  }
   creak() {
     if (!this.ctx) return;
     const t = this._now();

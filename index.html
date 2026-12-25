@@ -159,6 +159,11 @@
     opacity: 0; transition: opacity .6s ease;
   }
 
+  #mist {
+    position: fixed; inset: 0; pointer-events: none; z-index: 40;
+    background: #f3ece4; opacity: 0; transition: opacity .35s ease;
+  }
+
   #inv {
     position: absolute; top: calc(env(safe-area-inset-top, 0px) + 10px); right: 12px;
     display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 40vw;
@@ -332,6 +337,7 @@
   <button class="action-btn" id="btn-squeak">🎵</button>
   <button class="action-btn" id="btn-nap">💤</button>
 </div>
+<div id="mist"></div>
 <div id="vignette"></div>
 
 <div id="title-screen">

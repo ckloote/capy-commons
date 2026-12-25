@@ -68,6 +68,11 @@ a paw print on it. Pile six animals onto the plate (you and any little
 riders count) and see what the log does. Lookout Rock, across the water, is a
 lovely place to sit.
 
+**A path runs into a wall of mist** off the north-west shore. Walk in alone
+and you'll wander straight back out. Something small that likes to sit up
+high could see the way… The isle at the far end has a warm pool and a very
+old bather.
+
 **There's more out there.** Look out from the beaches: the Commons isn't
 alone. Steaming stone terraces lie to the northeast, rice paddies to the
 south, and a river island to the west, with a couple of palm islets in

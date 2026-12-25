@@ -1,6 +1,6 @@
 // main.js — bootstrap, player controller, camera, render loop
 import * as THREE from 'three';
-import { createWorld, heightAt, SEA_R } from './world.js';
+import { createWorld, heightAt, MIST_ISLE, SEA_R } from './world.js';
 import { makeCapybara } from './creatures.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
@@ -119,6 +119,14 @@ function step(dt, t) {
       mv = { x: 0, y: 0, len: 0 };
     }
     input.takeAction(); input.takeSqueak(); input.takeNap(); // ignore inputs mid-stroll
+  }
+
+  // lost in the mist: your paws carry you straight back out of it
+  if (game.lost && !wander) {
+    const dx = g.position.x - MIST_ISLE.x, dz = g.position.z - MIST_ISLE.z, d = Math.hypot(dx, dz) || 1;
+    const sin = Math.sin(camYaw), cos = Math.cos(camYaw);
+    mv = { x: (dx * cos - dz * sin) / d, y: (-dx * sin - dz * cos) / d, len: 1 };
+    input.takeAction(); input.takeSqueak(); input.takeNap();
   }
 
   // riding the dolphin: it does the swimming, you hold on
