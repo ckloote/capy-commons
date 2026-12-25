@@ -8,7 +8,7 @@ const N = HALF * 2 + 1;
 const SWIM_H = -0.9;       // the dolphin needs at least this much water
 const DEEP_H = -3;         // …and prefers this: shallower cells cost more, so routes keep off the beaches
 const SHALLOW_COST = 4;
-const NO_STOP = ['islet', 'lookout', 'mistsong', 'path'];
+const NO_STOP = ['islet', 'lookout', 'mistsong', 'path', 'hollow'];
 const DOCK_RAYS = 24;      // landing spots tried around each island
 
 const idx = (x, z) => {
