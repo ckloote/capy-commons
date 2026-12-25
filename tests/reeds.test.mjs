@@ -17,8 +17,8 @@ registerHooks({
     return next(name, context);
   },
 });
-const { REED_ISLE } = await import('../js/world.js');
-const { REED_IN, REED_OUT } = await import('../js/reeds.js');
+const { GROVE, REED_ISLE } = await import('../js/world.js');
+const { LANE, REED_IN, REED_OUT } = await import('../js/reeds.js');
 
 async function setup(t) {
   const events = {};
@@ -83,12 +83,14 @@ test('a big parade with only two cousins cannot get in, however fast', async (t)
 
 test('three cousins open a lane, and a full parade can go in, turn round and leave', async (t) => {
   const { game, reeds, p, tick, place, parade, go } = await setup(t);
+  const rustle = t.mock.method(game.sound, 'rustle', () => {});
   parade(3, 8);
   place(1, 15);
   go(REED_ISLE, 80);
   for (let i = 0; i < 160 && reeds.state !== 'open'; i++) tick();
   assert.equal(reeds.state, 'open');
   assert.equal(game.herd.length, 0);
+  assert.equal(rustle.mock.calls.filter((c) => c.arguments[0] === true).length, 1);
   for (let trip = 0; trip < 3; trip++) {
     place(reeds.angle, 18);
     for (const s of [13, 5, -5]) assert.ok(go(reeds.spot(s, 0)), `trip ${trip}: reached ${s} on the way in`);
@@ -119,9 +121,45 @@ test('the reeds either side of the lane still stand', async (t) => {
   }
 });
 
-test('the lane opens by itself after the finale', async (t) => {
-  const { game, reeds, tick } = await setup(t);
+test('cousins follow a sharp turn around the rim without crossing standing reeds', async (t) => {
+  const { capy, game, reeds, p, key, tick, face, parade } = await setup(t);
+  reeds.charge(0);
+  for (let i = 0; i < 40; i++) tick();
+  capy.teleport(REED_ISLE.x, REED_ISLE.z);
+  game.trail.length = 0;
+  parade(3);
+  assert.equal(game.followers.length, 3);
+  const step = () => {
+    tick(1 / 60);
+    for (const f of game.followers) {
+      const q = f.cr.group.position, r = reeds.dist(q);
+      assert.ok(!(f._noClipT > 0), 'needed stuck recovery');
+      if (r > REED_IN + 0.001 && r < REED_OUT - 0.001) {
+        assert.ok(q.x > REED_ISLE.x && Math.abs(q.z - REED_ISLE.z) <= LANE + 0.001, 'left the lane');
+      }
+    }
+  };
+  key('KeyW', true);
+  face(reeds.spot(20, 0));
+  for (let i = 0; i < 240 && reeds.dist(p) < REED_OUT; i++) step();
+  for (let i = 0; i < 240 && p.x > REED_ISLE.x; i++) {
+    face({ x: p.x - (p.z - REED_ISLE.z), z: p.z + (p.x - REED_ISLE.x) });
+    step();
+  }
+  key('KeyW', false);
+  for (let i = 0; i < 360; i++) step();
+  for (const f of game.followers) {
+    const q = f.cr.group.position;
+    assert.ok(reeds.dist(q) >= REED_OUT - 0.001 && q.z > REED_ISLE.z + 9, 'caught up around the rim');
+  }
+});
+
+test('the lane opens silently from the distant grove after the finale', async (t) => {
+  const { capy, game, reeds, tick } = await setup(t);
+  capy.teleport(GROVE.x, GROVE.z);
+  const rustle = t.mock.method(game.sound, 'rustle', () => {});
   game._startFinale();
   for (let i = 0; i < 160; i++) tick();
   assert.equal(reeds.state, 'open');
+  assert.equal(rustle.mock.callCount(), 0);
 });

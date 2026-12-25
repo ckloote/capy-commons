@@ -56,6 +56,29 @@ export class ReedWall {
   // inside or in the lane there's little room, so the parade steps aside for you
   tight(x, z) { return this.state === 'open' && this.dist({ x, z }) < REED_OUT + 2; }
 
+  // A sharp turn can put the trail round the rim before a follower clears the lane.
+  guideFollower(from, target) {
+    if (this.state !== 'open') return;
+    const r = this.dist(from), exit = REED_OUT + 1;
+    // Allow for roundoff and interpolation between trail samples on the rim.
+    const rim = REED_OUT - 0.01;
+    if (r > exit || this.dist(target) < rim) return;
+    if (r < rim) {
+      // Aim past the mouth so the follower doesn't slow to a stop inside it.
+      this.spot(exit, 0, target);
+      return;
+    }
+    // Once outside, steer along the tangent instead of cutting back through the mouth.
+    const ux = (from.x - REED_ISLE.x) / r, uz = (from.z - REED_ISLE.z) / r;
+    const dx = target.x - REED_ISLE.x, dz = target.z - REED_ISLE.z;
+    const along = dx * ux + dz * uz;
+    if (along >= REED_OUT) return;
+    let across = dz * ux - dx * uz;
+    if (along < 0) across = (Math.sign(across) || 1) * REED_OUT;
+    target.x = REED_ISLE.x + ux * REED_OUT - uz * across;
+    target.z = REED_ISLE.z + uz * REED_OUT + ux * across;
+  }
+
   constrain(x, z, from) {
     const dx = x - REED_ISLE.x, dz = z - REED_ISLE.z, d = Math.hypot(dx, dz) || 0.001;
     const ring = (r) => ({ x: REED_ISLE.x + dx * r / d, z: REED_ISLE.z + dz * r / d });

@@ -654,6 +654,7 @@ export class Game {
         this._moveToward(fw, target, dt, t, 2.2, 8.2);
       } else if (this.sampleTrail(lineBack, target)) {
         target.y = 0;
+        this.world.reeds.guideFollower(fw.cr.group.position, target);
         this._moveToward(fw, target, dt, t, rush ? 2.6 : 1.4, rush ? 15 : 8.2);
       }
       // the river carries the parade too, so a drifting capybara doesn't leave it behind
@@ -1451,14 +1452,15 @@ export class Game {
       return Math.hypot(c.cr.group.position.x - s.x, c.cr.group.position.z - s.z) < 1;
     });
     const event = W.update(dt, t, player, ready);
-    if (event === 'go') this.sound.rustle(true);
+    const nearby = d < 40;
+    if (event === 'go' && nearby) this.sound.rustle(true);
     if (W.state === 'charge') {
       const at = W.spot(Math.max(W.front, REED_IN), (Math.random() - 0.5) * 2 * LANE);
       if (W.front < REED_OUT) this.particles.burst('🍃', new THREE.Vector3(at.x, 1, at.z), { count: 1, size: 0.4, up: 2 });
     }
     if (event === 'open') {
       this.herd = [];
-      if (d < 40) {
+      if (nearby) {
         this.sound.relief();
         for (const fw of this.followers) fw.hopAt = t + 0.1 + Math.random() * 0.4;
         toast('CRUNCH! The herd flattens a lane right through the reeds. After you! 🦫🌾', 4800);
