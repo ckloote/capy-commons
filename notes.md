@@ -218,8 +218,9 @@ springs, rice paddies, riverbank); narrative hook: the annual pilgrimage to
    standalone rescue + thank-you scene could ship in Phase 2 with no
    ferry dependency.
    ✅ Fallback shipped early in commit 13: the rescue, plus a dolphin that
-   swims beside you and tows you faster (a taste of the ferry). Still to do
-   in Phase 4: the ferry ride to the other islands once they exist.
+   swims beside you and tows you faster (a taste of the ferry).
+   ✅ The ferry ride to the other islands shipped in commit 28. Left in
+   Phase 4: the three gate puzzles.
 5. **Narrative framing.** Opening vignette of the Gathering legend, elder
    capybara NPC as tutorial, finale reworked so *every* creature settles in.
 6. **Persistence & polish.** localStorage save/continue, instancing perf
@@ -818,6 +819,36 @@ springs, rice paddies, riverbank); narrative hook: the annual pilgrimage to
     circumference, the same density as the capsule bodies). No pole, no
     rings; only a mild stretch at the steep rim.
   - Verified in-game from above and from the side; zero JS errors.
+
+- **Commit 28 (Phase 4): The dolphin ferry** (finishes issue #3).
+  - *Use:* swim beside the freed dolphin (the same 3.2 range as the tow) and
+    the prompt offers the island nearest to where the camera looks; E / 🐾
+    rides there. No menu, and it works the same on touch. The island you're
+    already beside is left out, and so are the two palm islets. The offer
+    beats giving a necklace: parade friends are always in reach out there.
+  - *Ride:* 12 u/s (swim 4.2, tow 7.6), easing in and out, ~3–18 s. Input
+    is off except E (hop off) and looking; the camera drifts round behind
+    you after 1.2 s without a drag. The card hides after 4 s so you can see
+    the dolphin. Calming, the current and body collisions are off aboard.
+  - *Parade:* followers get a 15 u/s cap (was 8.2) during a ride and for 5 s
+    after, so they stay strung out right behind.
+  - *Routes* (`js/ferry.js`, built when the dolphin is freed, ~50 ms): a
+    2-unit grid over the sea, blocked where shallower than 0.9 or near a
+    collider, and 4× the cost where shallower than 3 to keep routes off the
+    beaches. One Dijkstra field per island from its 17–20 landing spots, so
+    a ride ends at whichever is the shortest swim. String-pulled, then
+    rounded, less so where rounding would cross a river bank.
+  - *Never stuck:* the dolphin plays wherever you leave it (it used to swim
+    straight back to the west beach, into any island in the way). A squeak
+    within 10 units of the sea calls it from anywhere.
+  - Verified headless with a fixed clock: rides between all four islands,
+    ending on foot on the right one; 500+ random sea starts × 4 islands,
+    every one with a route, never shallower than 0.6, and at most a few
+    points in 2,000+ routes brushing a collider's edge; hop-off, call,
+    necklace in paw, 900×600 and 375×667 touch; ride out, ride home and
+    finale; zero JS errors.
+  - Known: a ride that *starts* inside the river can skim shallow water for
+    a moment by the bank.
 
 ### Status: feature-complete (as the v1 fetch-quest game)
 Remaining niceties if time allows: idle capybara ear wiggles, more ambient

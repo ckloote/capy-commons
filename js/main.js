@@ -45,6 +45,7 @@ let camDist = 8.5;
 let hopY = 0, hopV = 0;
 let wasSwimming = false;
 let rippleTimer = 0;
+let camIdle = 0;     // seconds since the camera was last dragged
 let napping = false;
 let napZZZTimer = 0, snoreTimer = 0, napZoom = 0;
 let wander = null;   // { target, t } during the zen-zero stroll
@@ -87,7 +88,7 @@ function step(dt, t) {
   let mv = input.moveVec();
 
   // zen hit zero → the capybara wanders off to collect itself (no punishment)
-  if (!wander && game.zen <= 0) {
+  if (!wander && !game.ferry && game.zen <= 0) {
     napping = false;
     document.getElementById('btn-nap').classList.remove('napping');
     const spots = world.calmSpots.slice();   // spawn, the spring, and one per neighbour island
@@ -119,6 +120,10 @@ function step(dt, t) {
     }
     input.takeAction(); input.takeSqueak(); input.takeNap(); // ignore inputs mid-stroll
   }
+
+  // riding the dolphin: it does the swimming, you hold on
+  const riding = !!game.ferry;
+  if (riding) { mv = { x: 0, y: 0, len: 0 }; input.takeNap(); }
 
   // nap toggle
   if (!wander && input.takeNap()) {
@@ -164,17 +169,17 @@ function step(dt, t) {
   }
 
   // the river current carries you downstream (swimming against it still wins)
-  {
+  if (!riding) {
     const cur = world.currentAt(g.position.x, g.position.z, curTmp);
     if (cur.x || cur.z) {
       const nx = g.position.x + cur.x * dt, nz = g.position.z + cur.z * dt;
       if (Math.hypot(nx, nz) < SEA_R) { g.position.x = nx; g.position.z = nz; }
       game.inCurrent = Math.hypot(cur.x, cur.z);
     } else game.inCurrent = 0;
-  }
+  } else game.inCurrent = 0;
 
   // dynamic bodies are solid too: no phasing through the ocelot or friends
-  {
+  if (!riding) {
     const sep = game.separate(g.position.x, g.position.z, 0.5, player);
     const re = world.collide(sep.x, sep.z, 0.55);
     g.position.x = re.x; g.position.z = re.z;
@@ -186,9 +191,12 @@ function step(dt, t) {
     if (hopY <= 0) { hopY = 0; hopV = 0; }
   }
 
+  if (riding) game.ferryMove(dt, t, g);
+
   // same rule as the parade: wade on the floor while shallow, float once deep
   const h2 = heightAt(g.position.x, g.position.z);
-  const nowSwimming = -h2 >= player.swimSink;
+  const aboard = !!game.ferry;   // false on the frame you hop off
+  const nowSwimming = !aboard && -h2 >= player.swimSink;
   if (nowSwimming && !wasSwimming) {
     sound.splash();
     game.particles.burst('💧', g.position.clone().add(new THREE.Vector3(0, 0.6, 0)), { count: 6, size: 0.35, up: 2 });
@@ -198,18 +206,18 @@ function step(dt, t) {
     napping = false;
     document.getElementById('btn-nap').classList.remove('napping');
   }
-  if (h2 < -0.02) {
+  if (h2 < -0.02 && !aboard) {
     rippleTimer -= dt;
     if (rippleTimer <= 0) {
       game.spawnRipple(g.position.x, g.position.z, nowSwimming ? 1 : 0.7);
       rippleTimer = moving ? 0.45 : 1.1;
     }
   }
-  g.position.y = (nowSwimming ? -player.swimSink : h2) + hopY - (napping ? 0.22 : 0);
+  if (!aboard) g.position.y = (nowSwimming ? -player.swimSink : h2) + hopY - (napping ? 0.22 : 0);
   player.swimming = nowSwimming;
   player.update(dt, t, moving);
   // hide leg churn while swimming; tuck legs into the loaf while napping
-  for (const L of player.legs) L.visible = !nowSwimming && !napping;
+  for (const L of player.legs) L.visible = !nowSwimming && !napping && !aboard;
   player.shadow.visible = h2 >= 0;
   if (napping) {
     player.head.rotation.x = 0.32;    // chin down, eyes soft
@@ -238,6 +246,13 @@ function step(dt, t) {
   // camera
   const d = input.takeCamDeltas();
   camYaw -= d.yaw;
+  // on the ferry the camera drifts round behind you, unless you're looking about
+  camIdle = d.yaw ? 0 : camIdle + dt;
+  if (aboard && camIdle > 1.2) {
+    let diff = g.rotation.y + Math.PI - camYaw;
+    diff -= Math.round(diff / (Math.PI * 2)) * Math.PI * 2;
+    camYaw += diff * Math.min(1, dt * 0.9);
+  }
   camPitch = Math.max(0.12, Math.min(1.25, camPitch + d.pitch));
   camDist = Math.max(4.5, Math.min(16, camDist + d.zoom));
 
@@ -256,7 +271,8 @@ function step(dt, t) {
 
   game.napping = napping;
   game.playerSwimming = nowSwimming;
-  game.update(dt, t, g, moving, camera);
+  game.look.x = -Math.sin(camYaw); game.look.z = -Math.cos(camYaw);
+  game.update(dt, t, g, moving || aboard, camera);
   world.update(dt, t);
 }
 
