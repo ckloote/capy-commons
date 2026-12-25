@@ -1,6 +1,6 @@
 // ferry.js — sea routes for the dolphin: a coarse grid over the open sea, a
 // distance field per destination island, and smoothed paths along it
-import { heightAt, ISLANDS, SEA_R } from './world.js';
+import { heightAt, islandAt, ISLANDS, SEA_R } from './world.js';
 
 const CELL = 2;
 const HALF = Math.floor((SEA_R - 4) / CELL);
@@ -54,8 +54,11 @@ export class SeaRoutes {
       const a = (k / DOCK_RAYS) * Math.PI * 2, ux = Math.cos(a), uz = Math.sin(a);
       let land = -1, dock = -1;
       for (let r = rm * 0.5; r < rm * 1.8 + 6; r += 0.25) {
-        const h = heightAt(I.x + ux * r, I.z + uz * r);
-        if (h > 0.15) { land = r; dock = -1; } else if (h < SWIM_H - 0.1 && dock < 0) dock = r;
+        const x = I.x + ux * r, z = I.z + uz * r, h = heightAt(x, z);
+        if (h > 0.15) {
+          if (islandAt(x, z) !== I) break;   // a farther island can't replace this shore
+          land = r; dock = -1;
+        } else if (h < SWIM_H - 0.1 && dock < 0) dock = r;
       }
       if (land < 0 || dock < 0 || dock - land > 7) continue;
       let clear = true;

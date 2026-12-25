@@ -1,7 +1,7 @@
 // game.js — friends, items, conga line, grove delivery, finale, particles, UI
 import * as THREE from 'three';
 import { BUILDERS, makeDuckling, makeOcelot, makeDolphin, makeTurtle, makeFrog, makeSongbird, makeCousin } from './creatures.js';
-import { heightAt, GROVE, ISLAND_R, ISLANDS, PADDY } from './world.js';
+import { heightAt, GROVE, ISLAND_R, ISLANDS, PADDY, SEA_R } from './world.js';
 import { SeaRoutes, along } from './ferry.js';
 
 // ---------- emoji sprite helper ----------
@@ -128,7 +128,7 @@ const DUCKLING_SPOTS = [[33, 2], [12, 28], [30, 27]];
 const DOLPHIN = { x: -53.4, z: 9.4, seaX: -0.985, seaZ: 0.174, helpersNeeded: 3 };
 // the ferry (phase 4): cruising speed (swimming is 4.2, towed 7.6), and how
 // high the capybara sits above the dolphin's origin
-const FERRY_SPEED = 12, FERRY_SEAT = 0.62;
+const FERRY_SPEED = 12, FERRY_SEAT = 0.62, BOARD_RANGE = 3.2;
 const FERRY_ICON = { home: '🌿', terraces: '♨️', paddies: '🌾', riverbank: '🏞️' };
 
 // phase 2 trust: calm is transferred, not radiated. Sitting still near a
@@ -1179,7 +1179,8 @@ export class Game {
     // ---- free: play offshore; swim beside the capybara when it's in the sea ----
     let tx, tz, maxSp;
     const companion = this.playerSwimming && pd < 14;
-    if (companion && D.state === 'called') D.state = 'free';
+    // An islet can still block direct pursuit inside the companion radius.
+    if (companion && pd < BOARD_RANGE && D.state === 'called') D.state = 'free';
     if (D.state === 'called') { this._updateCalled(dt, t); return; }
     // you've gone ashore (or off): it plays right here until you're back
     if (D.companion && !companion) D.home = this.routes.openWater(p.x, p.z, 3);
@@ -1197,6 +1198,9 @@ export class Game {
       tx = D.home.x + Math.cos(D.angle) * 3; tz = D.home.z + Math.sin(D.angle) * 3;
       maxSp = 3.5;
     }
+    // Keep the ferry's starting point inside the sea, even when swimming beside the rim.
+    const radius = Math.hypot(tx, tz);
+    if (radius > SEA_R - 1) { tx *= (SEA_R - 1) / radius; tz *= (SEA_R - 1) / radius; }
     const dx = tx - p.x, dz = tz - p.z, dist = Math.hypot(dx, dz);
     if (dist > 0.2 && heightAt(tx, tz) < -0.7) {
       const sp = Math.min(maxSp, dist * 4);
@@ -1207,7 +1211,7 @@ export class Game {
       while (diff < -Math.PI) diff += Math.PI * 2;
       g.rotation.y += diff * Math.min(1, dt * 5);
     }
-    if (companion && pd < 3.2) {
+    if (companion && pd < BOARD_RANGE) {
       this.dolphinTow = true;
       // look at an island and the dolphin offers to take you there
       if (t > (D.offerAt ?? 0)) this.ferryOffer = this.routes.lookingAt(player.position.x, player.position.z, this.look.x, this.look.z);
@@ -1326,7 +1330,7 @@ export class Game {
   _callDolphin(player, t) {
     const D = this.dolphin, p = D.cr.group.position;
     if (D.state !== 'free') return;
-    if (Math.hypot(player.position.x - p.x, player.position.z - p.z) < 14) {
+    if (Math.hypot(player.position.x - p.x, player.position.z - p.z) < BOARD_RANGE) {
       if (!D.companion && D.leapT < 0) D.leapAt = t;    // hello!
       return;
     }
