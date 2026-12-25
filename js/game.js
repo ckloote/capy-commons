@@ -1,10 +1,11 @@
 // game.js — friends, items, conga line, grove delivery, finale, particles, UI
 import * as THREE from 'three';
 import { BUILDERS, makeDuckling, makeOcelot, makeDolphin, makeTurtle, makeFrog, makeSongbird, makeCousin } from './creatures.js';
-import { heightAt, GROVE, ISLAND_R, ISLANDS, PADDY, SEA_R } from './world.js';
+import { heightAt, GROVE, ISLAND_R, ISLANDS, PADDY, REED_ISLE, SEA_R } from './world.js';
 import { SeaRoutes, along } from './ferry.js';
 import { PLATE_R } from './bridge.js';
 import { MIST_R } from './mist.js';
+import { HERD_NEED, LANE, REED_IN, REED_OUT } from './reeds.js';
 
 // ---------- emoji sprite helper ----------
 const spriteCache = {};
@@ -352,6 +353,7 @@ export class Game {
     this.look = { x: 0, z: -1 };  // set by main: which way the camera faces
     this.ferry = null;            // { stop, path, dock, s, … } while riding the dolphin
     this.ferryOffer = null;       // the stop E would take you to right now
+    this.herd = [];               // the cousins charging the reed wall
     this.lost = false;            // read by main: turned around in the mist
     this.plateCount = 0;          // animals on the stone plate right now
     this.plateHold = 0;           // how long there have been enough
@@ -604,6 +606,7 @@ export class Game {
 
     this._updateBridge(dt, t, player, playerMoving);
     this._updateMist(dt, t, player, camera);
+    this._updateReeds(dt, t, player);
     const rush = this.ferry || t < this.rushUntil;   // keeping up with a ferry ride
     // lost ducklings: run to player when near, then follow loosely
     for (const d of this.ducklings) {
@@ -642,11 +645,16 @@ export class Game {
     for (const fw of this.followers) {
       lineBack += (fw.space || 1.8) + 0.6;
       if (fw.state !== 'following' && fw.state !== 'withDuck') continue;
-      if (this.gathering) {
+      if (this.herd.includes(fw)) {
+        fw._noClipT = 1;           // nothing stops a cousin with a run-up
+        this._moveToward(fw, this.world.reeds.herdSpot(this.herd.indexOf(fw), target), dt, t, 6, 15);
+        fw._noClipT = 0;
+      } else if (this.gathering) {
         this._plateSpot(this.followers.indexOf(fw), target);
         this._moveToward(fw, target, dt, t, 2.2, 8.2);
       } else if (this.sampleTrail(lineBack, target)) {
         target.y = 0;
+        this.world.reeds.guideFollower(fw.cr.group.position, target);
         this._moveToward(fw, target, dt, t, rush ? 2.6 : 1.4, rush ? 15 : 8.2);
       }
       // the river carries the parade too, so a drifting capybara doesn't leave it behind
@@ -764,10 +772,10 @@ export class Game {
       const spr = this.world.springAt(player.position.x, player.position.z);
       if (t - this.springToastAt > 16 || (spr && spr !== this.lastSpring && t - this.springToastAt > 4)) {
         this.springToastAt = t;
+        this.lastSpring = spr;
         toast((spr || this.world.springs[0]).line);
         this.sound.pickup();
       }
-      this.lastSpring = spr;
       this.boostUntil = t + 10;
       if (Math.random() < dt * 3) {
         this.particles.burst('✨', player.position.clone().add(new THREE.Vector3(0, 0.8, 0)), { count: 2, size: 0.3, up: 1.4, life: 0.9 });
@@ -1436,6 +1444,72 @@ export class Game {
     if (white !== this._white) { this._white = white; $('mist').style.opacity = white.toFixed(2); }
   }
 
+  // ----- the reed wall: a herd of wild cousins charges a lane through it -----
+  _updateReeds(dt, t, player) {
+    const W = this.world.reeds, p = player.position, d = W.dist(p);
+    const ready = this.herd.every((c, i) => {
+      const s = W.herdSpot(i, this._herdSpot ||= {});
+      return Math.hypot(c.cr.group.position.x - s.x, c.cr.group.position.z - s.z) < 1;
+    });
+    const event = W.update(dt, t, player, ready);
+    const nearby = d < 40;
+    if (event === 'go' && nearby) this.sound.rustle(true);
+    if (W.state === 'charge') {
+      const at = W.spot(Math.max(W.front, REED_IN), (Math.random() - 0.5) * 2 * LANE);
+      if (W.front < REED_OUT) this.particles.burst('🍃', new THREE.Vector3(at.x, 1, at.z), { count: 1, size: 0.4, up: 2 });
+    }
+    if (event === 'open') {
+      this.herd = [];
+      if (nearby) {
+        this.sound.relief();
+        for (const fw of this.followers) fw.hopAt = t + 0.1 + Math.random() * 0.4;
+        toast('CRUNCH! The herd flattens a lane right through the reeds. After you! 🦫🌾', 4800);
+      }
+    }
+    if (this.finaleStarted) W.charge(Math.atan2(-REED_ISLE.z, -REED_ISLE.x));   // no more recruiting, so nobody is shut out
+    for (const s of this.world.hollowGlow) {
+      const u = s.userData, a = u.a + Math.sin(t * 0.3 + u.ph) * 0.5;
+      s.position.set(REED_ISLE.x + Math.cos(a) * u.r, u.h + Math.sin(t * 0.8 + u.ph) * 0.25, REED_ISLE.z + Math.sin(a) * u.r);
+      s.material.opacity = (u.r ? 0.6 : 0.3) + Math.sin(t * 1.7 + u.ph) * (u.r ? 0.35 : 0.06);
+    }
+    if (W.state === 'open') {
+      if (!this.hollowTold && d < 4.6) {      // past the flowers, so picking one can't hide this
+        this.hollowTold = true;
+        this.springToastAt = t;    // the pool has its say 4 s later, once this has been read
+        this.sound.pickup();
+        toast('Moorhen Hollow! Somebody is keeping three small secrets warm in here. Shhh. 🪺', 4800);
+      }
+      return;
+    }
+    if (this.ferry || W.state !== 'thick') return;
+    if (!this.reedsTold && d < REED_OUT + 9) {
+      this.reedsTold = true;
+      toast('Reeds, taller than any capybara, packed tight all the way round. Something glimmers inside… ✨', 4800);
+    }
+    if (d >= REED_OUT) { this._pushing = false; return; }
+    // pushing in: the reeds bend…
+    const herd = this.followers.filter((f) => f.cfg?.kind === 'cousin' && f.state === 'following');
+    if (herd.length >= HERD_NEED) {
+      this.herd = herd.sort((a, b) => a.cr.group.position.distanceTo(p) - b.cr.group.position.distanceTo(p)).slice(0, HERD_NEED);
+      W.charge(Math.atan2(p.z - REED_ISLE.z, p.x - REED_ISLE.x) + 0.3);      // just to one side of you
+      this.sound.squeak();
+      toast('Your cousins look at the reeds. They look at each other. They back up a little… 🦫🦫🦫', 3000);
+      return;
+    }
+    // …and spring you back
+    const k = Math.min(REED_OUT + 0.02 - d, 3 * dt) / d;
+    p.x += (p.x - REED_ISLE.x) * k; p.z += (p.z - REED_ISLE.z) * k;
+    if (!this._pushing && t > (this._boingAt || 0)) {
+      this._boingAt = t + 6;
+      this.sound.rustle();
+      const more = HERD_NEED - herd.length;
+      toast(herd.length
+        ? `Boing! Your cousin${herd.length > 1 ? 's' : ''} gave it a good shove. ${more} more might do it… 🦫`
+        : 'Boing! Too thick for one capybara. A whole herd of them, though… 🦫', 4600);
+    }
+    this._pushing = true;
+  }
+
   // ----- the log bridge: pile the parade onto the stone plate -----
   _plateNeed() { return this.finaleStarted ? 1 : PLATE_NEED; }   // once everyone's home, you're enough
 
@@ -1571,9 +1645,9 @@ export class Game {
         bump({ position: { x: dg.position.x + fx * s, z: dg.position.z + fz * s } }, 0.7);
       }
     }
-    // The player can't steer around followers on the log or during a forced mist retreat.
+    // The player can't steer around followers on the log, behind the reeds or during a forced mist retreat.
     const bridge = this.world.bridge;
-    const makeRoom = this.lost || this.gathering || bridge.deckAt(x, z, feetY) !== null;
+    const makeRoom = this.lost || this.gathering || this.herd.length > 0 || this.world.reeds.tight(x, z) || bridge.deckAt(x, z, feetY) !== null;
     const yieldsToPlayer = (f) => {
       if (f.state !== 'following') return false;
       const p = f.cr.group.position;

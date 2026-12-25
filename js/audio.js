@@ -73,6 +73,14 @@ export class Sound {
     this._tone(170, t, 0.18, { type: 'triangle', gain: 0.14, glideTo: 80 });
     this._tone(80, t + 0.32, 0.25, { type: 'sine', gain: 0.12, glideTo: 50 });
   }
+  rustle(big = false) {   // pushing into reeds; or a whole herd going through them
+    if (!this.ctx) return;
+    const t = this._now();
+    for (let i = 0; i < (big ? 14 : 4); i++) {
+      this._tone(700 + Math.random() * 1500, t + i * 0.055, 0.07, { type: 'triangle', gain: big ? 0.05 : 0.035, glideTo: 400 });
+    }
+    if (big) for (let i = 0; i < 6; i++) this._tone(110, t + i * 0.16, 0.1, { type: 'sine', gain: 0.16, glideTo: 60 });
+  }
   birdsong() {
     if (!this.ctx) return;
     const t = this._now();

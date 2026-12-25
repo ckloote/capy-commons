@@ -220,9 +220,9 @@ springs, rice paddies, riverbank); narrative hook: the annual pilgrimage to
    ✅ Fallback shipped early in commit 13: the rescue, plus a dolphin that
    swims beside you and tows you faster (a taste of the ferry).
    ✅ The ferry ride to the other islands shipped in commit 28. The log
-   bridge ✅ shipped in commit 29 and the misty path ✅ in commit 30. Left
-   in Phase 4: the reed wall (which needs a new spot: the riverbank is an
-   island now).
+   bridge ✅ shipped in commit 29 and the misty path ✅ in commit 30. The
+   reed wall ✅ in commit 31, at its own islet off the SW shore (the
+   riverbank is an island now). That completes Phase 4.
 5. **Narrative framing.** Opening vignette of the Gathering legend, elder
    capybara NPC as tutorial, finale reworked so *every* creature settles in.
 6. **Persistence & polish.** localStorage save/continue, instancing perf
@@ -897,6 +897,29 @@ springs, rice paddies, riverbank); narrative hook: the annual pilgrimage to
     16.8 and always came back out; guided walk there and back with a parade,
     nobody swimming; zen running out in the mist; ferry from the mist's edge
     and hopping off inside it; finale; zero JS errors. `tests/mist.test.mjs`.
+
+- **Commit 31 (Phase 4): The reed wall round Moorhen Hollow.**
+  - *Where:* an islet at (−37.5, 65), off the SW shore beside the home herd
+    of cousins. Optional, like the others. The home layout is unchanged
+    (positions compared).
+  - *Gate:* reeds on a wading shelf, a full ring from 8 to 12 from the
+    middle, so there's no way round. They give 0.8 and spring you back
+    (`ReedWall.constrain` in `js/reeds.js`).
+  - *Key:* push in with 3 wild cousins following (`HERD_NEED`; the paddies
+    herd counts too). They line up beside you and charge: `game.herd`
+    overrides the trail for them, and they ignore obstacles meanwhile. It
+    runs on a clock, so a lost cousin can't stall it.
+  - *Lane:* cut wherever you pushed, and stays open; the reeds either side
+    stay solid. In the lane and inside, the parade steps aside for you
+    (`tight`). The finale opens it too, facing home.
+  - *Inside:* a pool (counts as a spring), a moorhen on her nest, lily pads,
+    6 flowers, fireflies that show over the reeds.
+  - Verified headless, 900×600 and 375×667 touch: a parade of 10 with two
+    cousins barging in from 16 sides at 20 fps with zoomies and squeak, E
+    and nap spam never got in; 14 in, across, turned round in the lane and
+    out again six times, nobody left behind; dolphin calls from 8 sides,
+    204 ferry routes; the other puzzles and the finale; zero JS errors.
+    `tests/reeds.test.mjs`.
 
 ### Status: feature-complete (as the v1 fetch-quest game)
 Remaining niceties if time allows: idle capybara ear wiggles, more ambient

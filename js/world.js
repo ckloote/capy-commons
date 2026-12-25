@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { LogBridge } from './bridge.js';
 import { MistBank } from './mist.js';
+import { ReedWall } from './reeds.js';
 
 // ---------- deterministic noise ----------
 function hash(x, z) {
@@ -70,6 +71,8 @@ export const ISLANDS = [
     top: 2.4, rough: 0, shore: 3, seed: 5, biome: 'mistsong',
     arrive: 'Mistsong Isle! Birdsong everywhere, and the mist lifts away for good. 🐦' },
   { id: 'path', name: 'the misty path', x: -40.6, z: -52, rx: 20, rz: 20, rough: 0, shore: 1, seed: 6, biome: 'path' },
+  // ringed by reeds; its greeting waits until you're inside, so it isn't in `arrive`
+  { id: 'hollow', name: 'Moorhen Hollow', x: -37.5, z: 65, rx: 17, rz: 17, rough: 0, shore: 1, seed: 9, biome: 'hollow' },
 ];
 // the player can swim anywhere inside this circle (the old limit was ISLAND_R + 4)
 export const SEA_R = 150;
@@ -83,6 +86,7 @@ for (const I of ISLANDS) {
 }
 
 export const MIST_ISLE = ISLANDS.find((i) => i.biome === 'mistsong');
+export const REED_ISLE = ISLANDS.find((i) => i.biome === 'hollow');
 export const LOOKOUT = ISLANDS.find((i) => i.biome === 'lookout');
 const RIVER = ISLANDS.find((i) => i.biome === 'riverbank');
 
@@ -144,6 +148,13 @@ function neighbourHeight(I, x, z) {
     if (s < 0 || s > 1) return -Infinity;
     const off = Math.abs(w);
     return off > 6 ? -Infinity : 0.3 - 11 * smooth(clamp01((off - 1.3) / 4.7));
+  }
+  if (I.biome === 'hollow') {
+    // a pool, a low green ring round it, and a wading shelf where the reeds grow
+    const d = Math.hypot(x - I.x, z - I.z);
+    if (d > 18) return -Infinity;
+    return -0.25 + 0.8 * smooth(clamp01((d - 2.6) / 1.6)) - 0.64 * smooth(clamp01((d - 6.4) / 2.2))
+      - 11 * smooth(clamp01((d - 13.5) / 4.5));
   }
   const { lx, lz } = localOf(I, x, z);
   const q = Math.hypot(lx / I.rx, lz / I.rz);
@@ -347,7 +358,8 @@ export function createWorld(scene, T) {
     }
     if (!world.bridge) return { x, z };
     const p = world.bridge.constrain(x, z, y, from);
-    return world.mist.constrain(p.x, p.z);
+    const q = world.mist.constrain(p.x, p.z);
+    return world.reeds.constrain(q.x, q.z, from);
   };
 
   // sky dome (gradient shader; uniforms lerped for finale nightfall)
@@ -400,6 +412,7 @@ export function createWorld(scene, T) {
     riverbank: { land: 0xf2ffe0, sand: 0xc9ad78, deep: 0x6f7f5c, alt: 'riverstones', altScale: 2.4 },
     islet:     { land: 0xf0e6cc, sand: 0xe8c98f, deep: 0x7a8f6a },
     mistsong:  { land: 0xe6fff0, sand: 0xf0dfb8, deep: 0x7a8f6a },
+    hollow:    { land: 0xdcffc4, sand: 0xb8a26e, deep: 0x7a8456 },
     path:      { land: 0xfff0cc, sand: 0xfff0cc, deep: 0x9a9468, base: 'path' },
     lookout:   { land: 0xf4ffe4, sand: 0x9a8f7c, deep: 0x6c6a5c, cliff: 0x8d8478 },
   };
@@ -471,7 +484,7 @@ export function createWorld(scene, T) {
     // mesh spacing per biome: fine enough that the rendered ground matches
     // heightAt (which places characters and water) across the narrow features —
     // terrace risers, 0.55-wide bund edges, the river's banks
-    const cell = { terraces: 0.45, paddies: 0.35, riverbank: 0.8, lookout: 0.35, mistsong: 0.6, path: 0.5 }[I.biome] || 1.3;
+    const cell = { terraces: 0.45, paddies: 0.35, riverbank: 0.8, lookout: 0.35, mistsong: 0.6, path: 0.5, hollow: 0.6 }[I.biome] || 1.3;
     world.terrains.push(buildTerrain(i, I.x, I.z, size, Math.ceil(size / cell), 26 * size / 170));
   }
   const seaFloor = new THREE.Mesh(new THREE.PlaneGeometry(700, 700),
@@ -1092,7 +1105,7 @@ export function createWorld(scene, T) {
   world.calmSpots = [{ x: 0, z: 4, island: 'home' }, { x: SPRING.x, z: SPRING.z, island: 'home' }];
   for (let i = 1; i < ISLANDS.length; i++) {
     const I = ISLANDS[i];
-    if (I.biome === 'lookout' || I.biome === 'mistsong' || I.biome === 'path') continue;   // dressed by hand below
+    if (I.biome === 'lookout' || I.biome === 'mistsong' || I.biome === 'path' || I.biome === 'hollow') continue;   // dressed by hand below
     const R = mulberry(9000 + I.seed);
     const pick = (qMax) => {
       const a = R() * Math.PI * 2, q = Math.sqrt(R()) * qMax;
@@ -1213,6 +1226,7 @@ export function createWorld(scene, T) {
       addFlower(x + Math.cos(a) * 3.7, top, z + Math.sin(a) * 3.7, petalMat);
     }
     world.mist = new MistBank(world, scene);
+    world.reeds = new ReedWall(world, scene);
     world.bridge = new LogBridge(world, scene, { barkMat, stoneMat });
     world.groundAt = (px, pz, y) => world.bridge.groundAt(px, pz, y);
   }
@@ -1275,6 +1289,55 @@ export function createWorld(scene, T) {
     }
     world.springs.push({ x, z, r: 2.5,
       line: 'An old stone capybara is already soaking here. You keep each other company. Ahh… ♨️' });
+  }
+  // ---------- Moorhen Hollow: a nesting pool behind the reeds ----------
+  {
+    const { x, z } = REED_ISLE;
+    const padTex = T.lilypad.clone();
+    padTex.colorSpace = THREE.SRGBColorSpace;
+    const padMat = new THREE.MeshLambertMaterial({ map: padTex, alphaTest: 0.5, side: THREE.DoubleSide });
+    [[1.7, 0.8, 0.55], [0.6, 2.1, 0.5], [-1.9, 0.9, 0.6], [-1.2, -1.8, 0.5], [1.6, -1.5, 0.6]].forEach(([px, pz, r], i) => {
+      const pad = new THREE.Mesh(new THREE.PlaneGeometry(2 * r, 2 * r), padMat);
+      pad.rotation.set(-Math.PI / 2, 0, i * 1.9);
+      pad.position.set(x + px, 0.03 + i * 0.002, z + pz);
+      scene.add(pad);
+    });
+    // the nest: a woven ring, three speckled eggs, and a moorhen sitting beside them
+    const nest = new THREE.Group();
+    const add = (geo, color, px, py, pz, sx = 1, sy = 1, sz = 1) => {
+      const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color }));
+      m.position.set(px, py, pz); m.scale.set(sx, sy, sz);
+      nest.add(m);
+      return m;
+    };
+    const ball = new THREE.SphereGeometry(1, 12, 9);
+    for (let i = 0; i < 3; i++) add(new THREE.TorusGeometry(0.62 - i * 0.05, 0.11, 6, 16), i % 2 ? 0x9a7a45 : 0x7d6238, 0, 0.08 + i * 0.1, 0).rotation.x = Math.PI / 2;
+    add(new THREE.CylinderGeometry(0.58, 0.5, 0.12, 14), 0x6b5330, 0, 0.08, 0);
+    for (const [ex, ez] of [[0.12, 0.3], [0.33, 0.1], [0.36, 0.38]]) add(ball, 0xf0e2c4, ex, 0.25, ez, 0.12, 0.16, 0.12);
+    add(ball, 0x33383f, -0.14, 0.42, -0.1, 0.27, 0.23, 0.38);
+    add(ball, 0x2a2e35, -0.14, 0.68, 0.2, 0.14, 0.15, 0.15);
+    add(new THREE.ConeGeometry(0.06, 0.2, 6), 0xe0432e, -0.14, 0.67, 0.4).rotation.x = Math.PI / 2;
+    add(new THREE.ConeGeometry(0.09, 0.22, 6), 0xe8e4da, -0.14, 0.5, -0.5).rotation.x = -Math.PI / 2 - 0.4;
+    nest.position.set(x, -0.02, z);
+    nest.rotation.y = 0.6;
+    scene.add(nest);
+    world.colliders.push({ x, z, r: 0.6 });
+    for (let k = 0; k < 6; k++) {
+      const a = k * Math.PI / 3 + 0.5, fx = x + Math.cos(a) * 5.6, fz = z + Math.sin(a) * 5.6;
+      addFlower(fx, heightAt(fx, fz), fz, petalMat);
+    }
+    // the glow you can see from outside
+    world.hollowGlow = [];
+    for (let k = 0; k < 16; k++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: steamMat.map, color: 0xffe27a, transparent: true,
+        depthWrite: false, blending: THREE.AdditiveBlending }));
+      s.scale.setScalar(k ? 0.45 : 7);         // the first is a wide soft halo
+      s.userData = { a: k * 2.4, r: k ? 1.5 + (k % 5) : 0, h: k ? 0.8 + (k % 4) * 0.8 : 2.6, ph: k * 1.7 };
+      scene.add(s);
+      world.hollowGlow.push(s);
+    }
+    world.springs.push({ x, z, r: 3,
+      line: 'The moorhen blinks at you and tucks her eggs in closer. You sit very, very still. 🪺' });
   }
   // the spring you're soaking in, or null
   world.springAt = (x, z) => world.springs.find((s) => Math.hypot(x - s.x, z - s.z) < s.r) || null;

@@ -73,6 +73,10 @@ and you'll wander straight back out. Something small that likes to sit up
 high could see the way… The isle at the far end has a warm pool and a very
 old bather.
 
+**A wall of reeds** stands in the shallows off the south-west shore, with
+something glimmering inside. It's too thick for one capybara. Luckily, a few
+wild cousins live just across the water.
+
 **There's more out there.** Look out from the beaches: the Commons isn't
 alone. Steaming stone terraces lie to the northeast, rice paddies to the
 south, and a river island to the west, with a couple of palm islets in
