@@ -29,7 +29,7 @@ export class SeaRoutes {
       const h = heightAt(x, z);
       cost[c] = h > SWIM_H ? 0 : h > DEEP_H ? SHALLOW_COST : 1;
     }
-    for (const o of world.colliders) {
+    for (const o of [...world.colliders, ...world.seaBlocks]) {
       const R = o.r + 1.4, k = Math.ceil(R / CELL);
       for (let a = -k; a <= k; a++) for (let b = -k; b <= k; b++) {
         const c = idx(o.x + a * CELL, o.z + b * CELL);
@@ -40,7 +40,7 @@ export class SeaRoutes {
     const sea = this._field([idx(0, SEA_R - 6)]);
     for (let c = 0; c < cost.length; c++) if (sea.dist[c] === Infinity) cost[c] = 0;
 
-    this.stops = ISLANDS.filter((I) => I.biome !== 'islet').map((island) => {
+    this.stops = ISLANDS.filter((I) => I.biome !== 'islet' && I.biome !== 'lookout').map((island) => {
       const docks = this._docks(island);
       return { island, docks, field: this._field([...docks.keys()]) };
     });

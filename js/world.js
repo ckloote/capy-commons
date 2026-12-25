@@ -1,5 +1,6 @@
 // world.js — terrain, water, sky, trees, grove gate, hot spring
 import * as THREE from 'three';
+import { LogBridge } from './bridge.js';
 
 // ---------- deterministic noise ----------
 function hash(x, z) {
@@ -59,6 +60,10 @@ export const ISLANDS = [
     top: 2.2, rough: 0.3, shore: 3, seed: 101, biome: 'islet' },
   { id: 'islet-w', name: 'a little islet', x: -74, z: -16, rx: 5.5, rz: 6.5, rot: 0.3,
     top: 2.2, rough: 0.3, shore: 3, seed: 113, biome: 'islet' },
+  // a flat-topped sea stack: sheer cliffs, reached only by the log bridge
+  { id: 'lookout', name: 'Lookout Rock', x: 34.5, z: -59.8, rx: 5, rz: 5, R: 5,
+    top: 4, rough: 0, shore: 1, seed: 7, biome: 'lookout',
+    arrive: 'Lookout Rock! What a view. Sit a while. 🌸' },
 ];
 // the player can swim anywhere inside this circle (the old limit was ISLAND_R + 4)
 export const SEA_R = 150;
@@ -71,6 +76,7 @@ for (const I of ISLANDS) {
   I.reach = Math.max(I.rx, I.rz) * (1 + (I.shore * 1.75) / I.rm) + 1;   // bbox for a cheap reject
 }
 
+export const LOOKOUT = ISLANDS.find((i) => i.biome === 'lookout');
 const RIVER = ISLANDS.find((i) => i.biome === 'riverbank');
 
 // ---------- the Rice Paddies layout (pure geometry, shared with game.js) ----------
@@ -121,6 +127,11 @@ function localOf(I, x, z) {
 // floor never shows a step.
 function neighbourHeight(I, x, z) {
   if (Math.abs(x - I.x) > I.reach || Math.abs(z - I.z) > I.reach) return -Infinity;
+  if (I.biome === 'lookout') {
+    // level on top, then straight down past the sea floor
+    const d = Math.hypot(x - I.x, z - I.z);
+    return d > I.R + 1.8 ? -Infinity : I.top - 15 * smooth(clamp01((d - I.R) / 1.8));
+  }
   const { lx, lz } = localOf(I, x, z);
   const q = Math.hypot(lx / I.rx, lz / I.rz);
   const d = q * I.rm;
@@ -290,7 +301,9 @@ export function createWorld(scene, T) {
   // static circular colliders (tree trunks, rocks, grove trunks, rune stones).
   // Soft things — bushes, reeds, low spring stones, flat slabs — stay passable.
   world.colliders = [];
-  world.collide = (x, z, r) => {
+  world.seaBlocks = [];   // places only the dolphin has to steer round
+  // y: the mover's feet height, needed to tell the log bridge from the water under it
+  world.collide = (x, z, r, y) => {
     for (let pass = 0; pass < 2; pass++) {
       for (const c of world.colliders) {
         const dx = x - c.x, dz = z - c.z;
@@ -303,7 +316,7 @@ export function createWorld(scene, T) {
         x += dx * push; z += dz * push;
       }
     }
-    return { x, z };
+    return world.bridge ? world.bridge.constrain(x, z, y) : { x, z };
   };
 
   // sky dome (gradient shader; uniforms lerped for finale nightfall)
@@ -355,6 +368,7 @@ export function createWorld(scene, T) {
     paddies:   { land: 0xe4ffc4, sand: 0xb8a26e, deep: 0x7a8456, alt: 'mud', altScale: 1.6 },
     riverbank: { land: 0xf2ffe0, sand: 0xc9ad78, deep: 0x6f7f5c, alt: 'riverstones', altScale: 2.4 },
     islet:     { land: 0xf0e6cc, sand: 0xe8c98f, deep: 0x7a8f6a },
+    lookout:   { land: 0xf4ffe4, sand: 0x9a8f7c, deep: 0x6c6a5c, cliff: 0x8d8478 },
   };
   function buildTerrain(owner, cx, cz, size, seg, repeat) {
     const pal = PALETTE[ISLANDS[owner].biome];
@@ -424,7 +438,7 @@ export function createWorld(scene, T) {
     // mesh spacing per biome: fine enough that the rendered ground matches
     // heightAt (which places characters and water) across the narrow features —
     // terrace risers, 0.55-wide bund edges, the river's banks
-    const cell = { terraces: 0.45, paddies: 0.35, riverbank: 0.8 }[I.biome] || 1.3;
+    const cell = { terraces: 0.45, paddies: 0.35, riverbank: 0.8, lookout: 0.35 }[I.biome] || 1.3;
     world.terrains.push(buildTerrain(i, I.x, I.z, size, Math.ceil(size / cell), 26 * size / 170));
   }
   const seaFloor = new THREE.Mesh(new THREE.PlaneGeometry(700, 700),
@@ -1045,6 +1059,7 @@ export function createWorld(scene, T) {
   world.calmSpots = [{ x: 0, z: 4, island: 'home' }, { x: SPRING.x, z: SPRING.z, island: 'home' }];
   for (let i = 1; i < ISLANDS.length; i++) {
     const I = ISLANDS[i];
+    if (I.biome === 'lookout') continue;   // dressed by hand below
     const R = mulberry(9000 + I.seed);
     const pick = (qMax) => {
       const a = R() * Math.PI * 2, q = Math.sqrt(R()) * qMax;
@@ -1128,6 +1143,44 @@ export function createWorld(scene, T) {
       }
       if (spot) world.calmSpots.push(spot);
     }
+  }
+
+  // ---------- Lookout Rock and the log bridge ----------
+  {
+    const { x, z, R: rad, top } = LOOKOUT, R = mulberry(9777);
+    // craggy boulders stacked round the cliffs
+    for (let row = 0; row < 3; row++) {
+      for (let k = 0; k < 15; k++) {
+        const a = ((k + row * 0.5) / 15) * Math.PI * 2, s = 1.15 + R() * 0.35;
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), stoneMat);
+        const r = rad + 0.55 - row * 0.3;
+        rock.position.set(x + Math.cos(a) * r, 0.1 + row * 1.25, z + Math.sin(a) * r);
+        rock.rotation.set(R() * 3, R() * 3, R() * 3);
+        scene.add(rock);
+      }
+    }
+    // an old blossom tree, a little off centre, ringed with flowers
+    const tree = new THREE.Group();
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.42, 2.6, 7), barkMat);
+    trunk.position.y = 1.3;
+    tree.add(trunk);
+    const blossom = new THREE.MeshLambertMaterial({ map: petalMat.map, color: 0xffd0e0, emissive: 0x5a2436, emissiveIntensity: 0.35 });
+    for (const [bx, by, bz, br] of [[0, 3.3, 0, 1.5], [1, 2.9, 0.4, 1], [-0.9, 3, -0.5, 1.05], [0.1, 4.2, -0.2, 1]]) {
+      const c = new THREE.Mesh(new THREE.IcosahedronGeometry(br, 1), blossom);
+      c.position.set(bx, by, bz);
+      tree.add(c);
+    }
+    const ux = x / Math.hypot(x, z), uz = z / Math.hypot(x, z);
+    const tx = x + ux * 2.2, tz = z + uz * 2.2;       // toward the far side, clear of the log
+    tree.position.set(tx, top - 0.05, tz);
+    scene.add(tree);
+    world.colliders.push({ x: tx, z: tz, r: 0.45 });
+    for (let k = 0; k < 6; k++) {
+      const a = Math.atan2(uz, ux) + 1.1 + k * 0.82;
+      addFlower(x + Math.cos(a) * 3.7, top, z + Math.sin(a) * 3.7, petalMat);
+    }
+    world.bridge = new LogBridge(world, scene, { barkMat, stoneMat });
+    world.groundAt = (px, pz, y) => world.bridge.groundAt(px, pz, y);
   }
 
   // warm water that tops up zen (and gives zoomies): the home spring and the terrace pools
