@@ -4,6 +4,7 @@ import { BUILDERS, makeDuckling, makeOcelot, makeDolphin, makeTurtle, makeFrog, 
 import { heightAt, GROVE, ISLAND_R, ISLANDS, PADDY, SEA_R } from './world.js';
 import { SeaRoutes, along } from './ferry.js';
 import { PLATE_R } from './bridge.js';
+import { MIST_R } from './mist.js';
 
 // ---------- emoji sprite helper ----------
 const spriteCache = {};
@@ -351,6 +352,7 @@ export class Game {
     this.look = { x: 0, z: -1 };  // set by main: which way the camera faces
     this.ferry = null;            // { stop, path, dock, s, … } while riding the dolphin
     this.ferryOffer = null;       // the stop E would take you to right now
+    this.lost = false;            // read by main: turned around in the mist
     this.plateCount = 0;          // animals on the stone plate right now
     this.plateHold = 0;           // how long there have been enough
     this.gathering = false;       // the parade is piling onto the plate
@@ -601,6 +603,7 @@ export class Game {
     }
 
     this._updateBridge(dt, t, player, playerMoving);
+    this._updateMist(dt, t, player, camera);
     const rush = this.ferry || t < this.rushUntil;   // keeping up with a ferry ride
     // lost ducklings: run to player when near, then follow loosely
     for (const d of this.ducklings) {
@@ -1390,6 +1393,47 @@ export class Game {
     this.zen = Math.min(100, this.zen + 15);
     for (const fw of this.followers) fw.hopAt = t + 0.1 + Math.random() * 0.4;   // the parade cheers
     toast('SPLASH! The dolphin is free! It clicks a happy thank-you and leaps for joy. 🐬💙  (Swim out to say hi!)', 5500);
+  }
+
+  // ----- the misty path: a songbird on your head sees over it -----
+  _updateMist(dt, t, player, camera) {
+    const M = this.world.mist, p = player.position;
+    M.guided = [...this.riders.head, ...this.riders.back].some((c) => c.cfg.kind === 'songbird' && c.state === 'riding');
+    if (this.finaleStarted) M.lift();      // no more recruiting then, so nobody is shut out
+    M.update(dt, t, player, camera);
+    const d = M.dist(p);
+    if (M.state === 'thick') {
+      if (!this.mistTold && d < MIST_R + 9 && !this.ferry) {
+        this.mistTold = true;
+        toast('A pale path of sand runs out to sea and into a wall of mist. Something is singing in there… 🌫️', 5000);
+      }
+      if (M.guided && d < MIST_R) {
+        if (!this.mistOpenTold) {
+          this.mistOpenTold = true;
+          toast('Your songbird hops up tall and sings the way, and the mist draws aside! 🐦', 4600);
+        }
+        if (t > (this._songAt || 0)) {
+          this._songAt = t + 2.6;
+          this.sound.birdsong();
+          this.particles.burst('🎵', p.clone().add(new THREE.Vector3(0, 1.9, 0)), { count: 2, size: 0.35, up: 1.4, life: 1.2 });
+        }
+        if (heightAt(p.x, p.z) > -0.3 && this.world.islandAt(p.x, p.z)?.id === 'mistsong') {   // as for the arrival toast
+          M.lift();
+          this.sound.relief();
+          for (const fw of this.followers) fw.hopAt = t + 0.1 + Math.random() * 0.4;
+        }
+      }
+    }
+    // unguided: turned about, and walked back out (by main) into the clear
+    if (this.lost) {
+      if (M.open || this.ferry || d > MIST_R + 1.5) this.lost = false;
+    } else if (!this.ferry && M.losesWay(p)) {
+      this.lost = true;
+      this.sound.denied();
+      toast('Mist, mist, and more mist. You’ve gone in a circle! If only someone up high could see the way… 🐦', 5200);
+    }
+    const white = this.ferry ? 0 : M.whiteout(p);
+    if (white !== this._white) { this._white = white; $('mist').style.opacity = white.toFixed(2); }
   }
 
   // ----- the log bridge: pile the parade onto the stone plate -----

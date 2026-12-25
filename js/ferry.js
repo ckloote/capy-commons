@@ -8,6 +8,7 @@ const N = HALF * 2 + 1;
 const SWIM_H = -0.9;       // the dolphin needs at least this much water
 const DEEP_H = -3;         // …and prefers this: shallower cells cost more, so routes keep off the beaches
 const SHALLOW_COST = 4;
+const NO_STOP = ['islet', 'lookout', 'mistsong', 'path'];
 const DOCK_RAYS = 24;      // landing spots tried around each island
 
 const idx = (x, z) => {
@@ -33,14 +34,16 @@ export class SeaRoutes {
       const R = o.r + 1.4, k = Math.ceil(R / CELL);
       for (let a = -k; a <= k; a++) for (let b = -k; b <= k; b++) {
         const c = idx(o.x + a * CELL, o.z + b * CELL);
-        if (c >= 0 && Math.hypot(cx(c) - o.x, cz(c) - o.z) < R) cost[c] = 0;
+        if (c < 0 || Math.hypot(cx(c) - o.x, cz(c) - o.z) >= R) continue;
+        // `slow` places are better avoided, but can be crossed
+        cost[c] = o.slow ? Math.max(cost[c], cost[c] && SHALLOW_COST) : 0;
       }
     }
     // only water connected to the open sea counts (the ponds don't)
     const sea = this._field([idx(0, SEA_R - 6)]);
     for (let c = 0; c < cost.length; c++) if (sea.dist[c] === Infinity) cost[c] = 0;
 
-    this.stops = ISLANDS.filter((I) => I.biome !== 'islet' && I.biome !== 'lookout').map((island) => {
+    this.stops = ISLANDS.filter((I) => !NO_STOP.includes(I.biome)).map((island) => {
       const docks = this._docks(island);
       return { island, docks, field: this._field([...docks.keys()]) };
     });

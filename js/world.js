@@ -1,6 +1,7 @@
 // world.js — terrain, water, sky, trees, grove gate, hot spring
 import * as THREE from 'three';
 import { LogBridge } from './bridge.js';
+import { MistBank } from './mist.js';
 
 // ---------- deterministic noise ----------
 function hash(x, z) {
@@ -64,6 +65,11 @@ export const ISLANDS = [
   { id: 'lookout', name: 'Lookout Rock', x: 34.5, z: -59.8, rx: 5, rz: 5, R: 5,
     top: 4, rough: 0, shore: 1, seed: 7, biome: 'lookout',
     arrive: 'Lookout Rock! What a view. Sit a while. 🌸' },
+  // hidden in the mist, and the sandy path that winds out to it from the NW shore
+  { id: 'mistsong', name: 'Mistsong Isle', x: -55.4, z: -70.9, rx: 8, rz: 8,
+    top: 2.4, rough: 0, shore: 3, seed: 5, biome: 'mistsong',
+    arrive: 'Mistsong Isle! Birdsong everywhere, and the mist lifts away for good. 🐦' },
+  { id: 'path', name: 'the misty path', x: -40.6, z: -52, rx: 20, rz: 20, rough: 0, shore: 1, seed: 6, biome: 'path' },
 ];
 // the player can swim anywhere inside this circle (the old limit was ISLAND_R + 4)
 export const SEA_R = 150;
@@ -76,6 +82,7 @@ for (const I of ISLANDS) {
   I.reach = Math.max(I.rx, I.rz) * (1 + (I.shore * 1.75) / I.rm) + 1;   // bbox for a cheap reject
 }
 
+export const MIST_ISLE = ISLANDS.find((i) => i.biome === 'mistsong');
 export const LOOKOUT = ISLANDS.find((i) => i.biome === 'lookout');
 const RIVER = ISLANDS.find((i) => i.biome === 'riverbank');
 
@@ -132,6 +139,12 @@ function neighbourHeight(I, x, z) {
     const d = Math.hypot(x - I.x, z - I.z);
     return d > I.R + 1.8 ? -Infinity : I.top - 15 * smooth(clamp01((d - I.R) / 1.8));
   }
+  if (I.biome === 'path') {
+    const { s, w } = pathLocal(x, z);
+    if (s < 0 || s > 1) return -Infinity;
+    const off = Math.abs(w);
+    return off > 6 ? -Infinity : 0.3 - 11 * smooth(clamp01((off - 1.3) / 4.7));
+  }
   const { lx, lz } = localOf(I, x, z);
   const q = Math.hypot(lx / I.rx, lz / I.rz);
   const d = q * I.rm;
@@ -144,9 +157,25 @@ function neighbourHeight(I, x, z) {
   return h;
 }
 
+// the misty path: s runs 0..1 from the home shore to the isle, w is how far
+// you are to the side of its winding middle
+const PATH_FROM = 52, PATH_TO = 84;     // distances from the middle of home
+function pathLocal(x, z) {
+  const r = Math.hypot(MIST_ISLE.x, MIST_ISLE.z), ux = MIST_ISLE.x / r, uz = MIST_ISLE.z / r;
+  const along = x * ux + z * uz, s = (along - PATH_FROM) / (PATH_TO - PATH_FROM);
+  return { s, w: x * -uz + z * ux - pathBend(s) };
+}
+function pathBend(s) { return 2.4 * Math.sin(s * Math.PI * 3); }
+export function pathPoint(s) {
+  const r = Math.hypot(MIST_ISLE.x, MIST_ISLE.z), ux = MIST_ISLE.x / r, uz = MIST_ISLE.z / r;
+  const a = PATH_FROM + (PATH_TO - PATH_FROM) * s, w = pathBend(s);
+  return { x: ux * a - uz * w, z: uz * a + ux * w };
+}
+
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const BIOME = {
   islet: (h) => h,
+  mistsong: (h) => Math.min(h, 1.1),     // level in the middle, for the pool
   // stepped treads with short soft risers, like travertine terraces
   terraces(h) {
     if (h < 0.3) return h;
@@ -316,7 +345,9 @@ export function createWorld(scene, T) {
         x += dx * push; z += dz * push;
       }
     }
-    return world.bridge ? world.bridge.constrain(x, z, y, from) : { x, z };
+    if (!world.bridge) return { x, z };
+    const p = world.bridge.constrain(x, z, y, from);
+    return world.mist.constrain(p.x, p.z);
   };
 
   // sky dome (gradient shader; uniforms lerped for finale nightfall)
@@ -368,6 +399,8 @@ export function createWorld(scene, T) {
     paddies:   { land: 0xe4ffc4, sand: 0xb8a26e, deep: 0x7a8456, alt: 'mud', altScale: 1.6 },
     riverbank: { land: 0xf2ffe0, sand: 0xc9ad78, deep: 0x6f7f5c, alt: 'riverstones', altScale: 2.4 },
     islet:     { land: 0xf0e6cc, sand: 0xe8c98f, deep: 0x7a8f6a },
+    mistsong:  { land: 0xe6fff0, sand: 0xf0dfb8, deep: 0x7a8f6a },
+    path:      { land: 0xfff0cc, sand: 0xfff0cc, deep: 0x9a9468, base: 'path' },
     lookout:   { land: 0xf4ffe4, sand: 0x9a8f7c, deep: 0x6c6a5c, cliff: 0x8d8478 },
   };
   function buildTerrain(owner, cx, cz, size, seg, repeat) {
@@ -424,7 +457,7 @@ export function createWorld(scene, T) {
       geo.setAttribute('splat', new THREE.BufferAttribute(splat, 1));
       mat = splatMaterial(tile(T.grass.clone(), repeat), T[pal.alt], pal.altScale);
     } else {
-      mat = new THREE.MeshLambertMaterial({ map: tile(T.grass.clone(), repeat), vertexColors: true });
+      mat = new THREE.MeshLambertMaterial({ map: tile(T[pal.base || 'grass'].clone(), repeat), vertexColors: true });
     }
     const mesh = new THREE.Mesh(geo, mat);
     scene.add(mesh);
@@ -438,7 +471,7 @@ export function createWorld(scene, T) {
     // mesh spacing per biome: fine enough that the rendered ground matches
     // heightAt (which places characters and water) across the narrow features —
     // terrace risers, 0.55-wide bund edges, the river's banks
-    const cell = { terraces: 0.45, paddies: 0.35, riverbank: 0.8, lookout: 0.35 }[I.biome] || 1.3;
+    const cell = { terraces: 0.45, paddies: 0.35, riverbank: 0.8, lookout: 0.35, mistsong: 0.6, path: 0.5 }[I.biome] || 1.3;
     world.terrains.push(buildTerrain(i, I.x, I.z, size, Math.ceil(size / cell), 26 * size / 170));
   }
   const seaFloor = new THREE.Mesh(new THREE.PlaneGeometry(700, 700),
@@ -1059,7 +1092,7 @@ export function createWorld(scene, T) {
   world.calmSpots = [{ x: 0, z: 4, island: 'home' }, { x: SPRING.x, z: SPRING.z, island: 'home' }];
   for (let i = 1; i < ISLANDS.length; i++) {
     const I = ISLANDS[i];
-    if (I.biome === 'lookout') continue;   // dressed by hand below
+    if (I.biome === 'lookout' || I.biome === 'mistsong' || I.biome === 'path') continue;   // dressed by hand below
     const R = mulberry(9000 + I.seed);
     const pick = (qMax) => {
       const a = R() * Math.PI * 2, q = Math.sqrt(R()) * qMax;
@@ -1179,6 +1212,7 @@ export function createWorld(scene, T) {
       const a = Math.atan2(uz, ux) + 1.1 + k * 0.82;
       addFlower(x + Math.cos(a) * 3.7, top, z + Math.sin(a) * 3.7, petalMat);
     }
+    world.mist = new MistBank(world, scene);
     world.bridge = new LogBridge(world, scene, { barkMat, stoneMat });
     world.groundAt = (px, pz, y) => world.bridge.groundAt(px, pz, y);
   }
@@ -1189,6 +1223,58 @@ export function createWorld(scene, T) {
   for (const p of world.pools) {
     world.springs.push({ x: p.x, z: p.z, r: p.r + 0.3, pool: p,
       line: 'Milky mineral water, hot and fizzy. Every muscle melts. Zoomies unlocked! ♨️⚡' });
+  }
+  // ---------- Mistsong Isle: a warm pool with a very old bather ----------
+  {
+    const { x, z } = MIST_ISLE, h = heightAt(x, z), g = new THREE.Group();
+    g.position.set(x, h, z);
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(2.4, 28), new THREE.MeshLambertMaterial({
+      map: tile(T.water.clone(), 1.2), color: 0xcfe8ff, emissive: 0x2c4f74, transparent: true, opacity: 0.9 }));
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.y = 0.07;
+    g.add(pool);
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const s = new THREE.Mesh(new THREE.DodecahedronGeometry(0.3 + (i % 3) * 0.06, 0), stoneMat);
+      s.position.set(Math.cos(a) * 2.55, 0.05, Math.sin(a) * 2.55);
+      s.rotation.set(i, i * 2, 0);
+      g.add(s);
+    }
+    for (let i = 0; i < 4; i++) {
+      const st = new THREE.Sprite(steamMat.clone());
+      st.scale.set(1.6, 1.6, 1);
+      st.position.set(Math.cos(i * 1.6) * 1.2, 0.6, Math.sin(i * 1.6) * 1.2);
+      st.userData.phase = i * 0.8;
+      g.add(st);
+      world.steam.push(st);
+    }
+    // a mossy stone capybara, up to its middle in the warm water, facing the path
+    const old = new THREE.Group(), moss = new THREE.MeshLambertMaterial({ color: 0x7ea05a });
+    const part = (geo, m, px, py, pz, sx, sy, sz) => {
+      const o = new THREE.Mesh(geo, m);
+      o.position.set(px, py, pz); o.scale.set(sx, sy, sz);
+      old.add(o);
+    };
+    const ball = new THREE.SphereGeometry(1, 14, 10);
+    part(ball, stoneMat, 0, 0.35, 0, 0.62, 0.6, 0.95);
+    part(ball, stoneMat, 0, 1.0, 0.75, 0.4, 0.4, 0.5);
+    part(ball, stoneMat, 0, 0.92, 1.12, 0.3, 0.28, 0.26);
+    for (const sx of [-1, 1]) part(ball, stoneMat, sx * 0.25, 1.38, 0.5, 0.1, 0.12, 0.07);
+    part(ball, moss, 0, 0.86, -0.2, 0.42, 0.14, 0.6);
+    part(ball, moss, 0, 1.38, 0.72, 0.24, 0.06, 0.26);
+    const back = Math.atan2(-x, -z);
+    old.position.set(-Math.sin(back) * 0.9, 0, -Math.cos(back) * 0.9);
+    old.rotation.y = back;
+    g.add(old);
+    scene.add(g);
+    world.colliders.push({ x: x + old.position.x, z: z + old.position.z, r: 0.75 });
+    for (let k = 0; k < 9; k++) {       // leaving a gap where the path comes in
+      const a = Math.atan2(-z, -x) + 0.75 + (k / 8) * (Math.PI * 2 - 1.5), r = 4.6 + (k % 2) * 0.6;
+      const fx = x + Math.cos(a) * r, fz = z + Math.sin(a) * r;
+      addFlower(fx, heightAt(fx, fz), fz, petalMat);
+    }
+    world.springs.push({ x, z, r: 2.5,
+      line: 'An old stone capybara is already soaking here. You keep each other company. Ahh… ♨️' });
   }
   // the spring you're soaking in, or null
   world.springAt = (x, z) => world.springs.find((s) => Math.hypot(x - s.x, z - s.z) < s.r) || null;

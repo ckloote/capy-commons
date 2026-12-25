@@ -220,8 +220,9 @@ springs, rice paddies, riverbank); narrative hook: the annual pilgrimage to
    ✅ Fallback shipped early in commit 13: the rescue, plus a dolphin that
    swims beside you and tows you faster (a taste of the ferry).
    ✅ The ferry ride to the other islands shipped in commit 28. The log
-   bridge ✅ shipped in commit 29. Left in Phase 4: the misty path and the
-   reed wall (which needs a new spot: the riverbank is an island now).
+   bridge ✅ shipped in commit 29 and the misty path ✅ in commit 30. Left
+   in Phase 4: the reed wall (which needs a new spot: the riverbank is an
+   island now).
 5. **Narrative framing.** Opening vignette of the Gathering legend, elder
    capybara NPC as tutorial, finale reworked so *every* creature settles in.
 6. **Persistence & polish.** localStorage save/continue, instancing perf
@@ -873,6 +874,29 @@ springs, rice paddies, riverbank); narrative hook: the annual pilgrimage to
     no falls; a parade of 14 over and back three times, none lost or
     swimming; ferry playthrough and finale; zero JS errors.
     `tests/bridge.test.mjs` covers the rules.
+
+- **Commit 30 (Phase 4): The misty path to Mistsong Isle.**
+  - *Where:* a winding path (texture `path`) from the NW shore to an isle at
+    (−55.4, −70.9), inside a bank of mist 22 in radius. Optional, like the
+    other islands. The home layout is unchanged (positions compared).
+  - *Gate:* everyone can swim, so the mist turns you round instead of
+    blocking you. Unguided, the screen whitens, and 5 in from the edge
+    main.js walks you back out (`game.lost`). `MistBank.constrain` is a
+    backstop at 13 from the middle, whatever your speed.
+  - *Key:* a songbird riding on you (`mist.guided`). The mist draws aside
+    around you while it sings. Setting foot on the isle lifts the mist for
+    good; so does the finale, since nobody can be recruited after that.
+  - *Isle:* a level top, a warm pool (a spring) with a mossy stone capybara
+    in it, 9 flowers (three necklaces).
+  - *Mist:* 90 soft sprites, `renderOrder` 5, because the water plane would
+    otherwise be painted over them. Puffs near the lens thin out.
+  - *Dolphin:* routes avoid the bank but can cross it (`slow` sea blocks),
+    so a ride can still start at its edge. No turning round while riding.
+  - Verified headless, 900×600 and 375×667 touch: barging in from 24 sides
+    at 20 fps with zoomies and squeak, E and nap spam never got nearer than
+    16.8 and always came back out; guided walk there and back with a parade,
+    nobody swimming; zen running out in the mist; ferry from the mist's edge
+    and hopping off inside it; finale; zero JS errors. `tests/mist.test.mjs`.
 
 ### Status: feature-complete (as the v1 fetch-quest game)
 Remaining niceties if time allows: idle capybara ear wiggles, more ambient
