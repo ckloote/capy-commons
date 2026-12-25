@@ -58,7 +58,10 @@ wear it for the rest of the game, and it earns a big chunk of trust for free. Pi
 
 **A dolphin is stranded on the west beach.** It's far too heavy for one
 capybara — come back with friends in your parade and push it into the sea
-together. It doesn't forget a favour.
+together. It doesn't forget a favour: swim up to it, look toward an island,
+and press E / 🐾 to ride there on its back while your parade swims behind.
+Press again to hop off early. It waits wherever you leave it, and a squeak
+by the sea calls it back to you.
 
 **There's more out there.** Look out from the beaches: the Commons isn't
 alone. Steaming stone terraces lie to the northeast, rice paddies to the

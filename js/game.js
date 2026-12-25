@@ -1,7 +1,8 @@
 // game.js — friends, items, conga line, grove delivery, finale, particles, UI
 import * as THREE from 'three';
 import { BUILDERS, makeDuckling, makeOcelot, makeDolphin, makeTurtle, makeFrog, makeSongbird, makeCousin } from './creatures.js';
-import { heightAt, GROVE, ISLAND_R, ISLANDS, PADDY } from './world.js';
+import { heightAt, GROVE, ISLAND_R, ISLANDS, PADDY, SEA_R } from './world.js';
+import { SeaRoutes, along } from './ferry.js';
 
 // ---------- emoji sprite helper ----------
 const spriteCache = {};
@@ -125,6 +126,10 @@ const DUCKLING_SPOTS = [[33, 2], [12, 28], [30, 27]];
 // the stranded dolphin (issue #3): west beach, a few steps up from the
 // waterline; seaward = radial 170°. Clear sand behind it for the parade.
 const DOLPHIN = { x: -53.4, z: 9.4, seaX: -0.985, seaZ: 0.174, helpersNeeded: 3 };
+// the ferry (phase 4): cruising speed (swimming is 4.2, towed 7.6), and how
+// high the capybara sits above the dolphin's origin
+const FERRY_SPEED = 12, FERRY_SEAT = 0.62, BOARD_RANGE = 3.2;
+const FERRY_ICON = { home: '🌿', terraces: '♨️', paddies: '🌾', riverbank: '🏞️' };
 
 // phase 2 trust: calm is transferred, not radiated. Sitting still near a
 // friend fills their trust over ~8s and spends your zen by how skittish
@@ -301,6 +306,8 @@ export class Game {
         sea: new THREE.Vector3(seaX, 0, seaZ),
         noticed: false, nagAt: -99, heaveTold: false,
         angle: 0, leapAt: 6, leapT: -1, rippleT: 0, towTold: false, side: 1,
+        home: { x: x + seaX * 5.5, z: z + seaZ * 5.5 },   // where it plays; moves to wherever you leave it
+        companion: false, path: null, s: 0,
       };
     }
     // critters + cousins
@@ -336,6 +343,10 @@ export class Game {
       this.auraOpacity = 0;
       scene.add(this.auraRing);
     }
+    this.look = { x: 0, z: -1 };  // set by main: which way the camera faces
+    this.ferry = null;            // { stop, path, dock, s, … } while riding the dolphin
+    this.ferryOffer = null;       // the stop E would take you to right now
+    this.rushUntil = -99;         // the parade swims hard until it has caught up with a ferry ride
     this.dolphinTow = false;      // read by main: swimming beside the dolphin is faster
     this.playerSwimming = false;  // set by main each frame
     this._updateHUD();
@@ -443,6 +454,9 @@ export class Game {
   }
 
   tryAction(playerPos, t = 0) {
+    if (this.ferry) { this._endFerry(t, false); return true; }
+    // beside the dolphin the ride comes first (the parade's bare necks are always in reach out here)
+    if (this.ferryOffer) return this._startFerry(t);
     const f = this.nearestActionable(playerPos);
     if (f && this._canSatisfy(f)) {
       if (f.cfg.want !== 'ducklings') delete this.inventory[f.cfg.want];
@@ -578,6 +592,7 @@ export class Game {
       if (dx * dx + dz * dz < 1.69) this._pickFlower(fl, t, player);
     }
 
+    const rush = this.ferry || t < this.rushUntil;   // keeping up with a ferry ride
     // lost ducklings: run to player when near, then follow loosely
     for (const d of this.ducklings) {
       if (d.state === 'lost') {
@@ -605,7 +620,7 @@ export class Game {
           this._updateHUD();
         }
       } else if (d.state === 'following') {
-        this._moveToward(d, player.position, dt, t, 2.2, 5.5);
+        this._moveToward(d, player.position, dt, t, 2.2, rush ? 15 : 5.5);
       }
     }
 
@@ -617,7 +632,7 @@ export class Game {
       if (fw.state !== 'following' && fw.state !== 'withDuck') continue;
       if (this.sampleTrail(lineBack, target)) {
         target.y = 0;
-        this._moveToward(fw, target, dt, t, 1.4, 8.2);
+        this._moveToward(fw, target, dt, t, rush ? 2.6 : 1.4, rush ? 15 : 8.2);
       }
       // the river carries the parade too, so a drifting capybara doesn't leave it behind
       const cur = this.world.currentAt(fw.cr.group.position.x, fw.cr.group.position.z, this._cur);
@@ -971,7 +986,7 @@ export class Game {
   _updateCalm(dt, t, player, moving) {
     this.calmDrain = 0;
     this.calmState = null;
-    const f = this.wanderingOff || this.finaleStarted ? null : this.nearestActionable(player.position);
+    const f = this.wanderingOff || this.finaleStarted || this.ferry ? null : this.nearestActionable(player.position);
     if (!f) { this.calming = null; return; }
     const tier = TIERS[f.cfg.tier];
     const who = shortName(f.cfg);
@@ -1106,6 +1121,8 @@ export class Game {
     const D = this.dolphin, g = D.cr.group, p = g.position;
     const pd = Math.hypot(player.position.x - p.x, player.position.z - p.z);
     this.dolphinTow = false;
+    this.ferryOffer = null;
+    if (D.state === 'ferry') return;   // ferryMove has it
 
     if (D.state === 'stranded') {
       // sad little flops and a dry puff from the blowhole
@@ -1160,10 +1177,14 @@ export class Game {
     }
 
     // ---- free: play offshore; swim beside the capybara when it's in the sea ----
-    // home water stays close to the beach (it was sized for the old ISLAND_R + 4 swim limit)
-    const home = { x: DOLPHIN.x + D.sea.x * 5.5, z: DOLPHIN.z + D.sea.z * 5.5 };
     let tx, tz, maxSp;
     const companion = this.playerSwimming && pd < 14;
+    // An islet can still block direct pursuit inside the companion radius.
+    if (companion && pd < BOARD_RANGE && D.state === 'called') D.state = 'free';
+    if (D.state === 'called') { this._updateCalled(dt, t); return; }
+    // you've gone ashore (or off): it plays right here until you're back
+    if (D.companion && !companion) D.home = this.routes.openWater(p.x, p.z, 3);
+    D.companion = companion;
     if (companion) {
       // swim beside the capybara, aiming a little ahead so it stays alongside at speed;
       // keep to whichever side has deep water (it won't follow into the shallows)
@@ -1174,9 +1195,12 @@ export class Game {
       maxSp = 10;
     } else {
       D.angle += dt * 0.35;
-      tx = home.x + Math.cos(D.angle) * 3; tz = home.z + Math.sin(D.angle) * 3;
+      tx = D.home.x + Math.cos(D.angle) * 3; tz = D.home.z + Math.sin(D.angle) * 3;
       maxSp = 3.5;
     }
+    // Keep the ferry's starting point inside the sea, even when swimming beside the rim.
+    const radius = Math.hypot(tx, tz);
+    if (radius > SEA_R - 1) { tx *= (SEA_R - 1) / radius; tz *= (SEA_R - 1) / radius; }
     const dx = tx - p.x, dz = tz - p.z, dist = Math.hypot(dx, dz);
     if (dist > 0.2 && heightAt(tx, tz) < -0.7) {
       const sp = Math.min(maxSp, dist * 4);
@@ -1187,8 +1211,10 @@ export class Game {
       while (diff < -Math.PI) diff += Math.PI * 2;
       g.rotation.y += diff * Math.min(1, dt * 5);
     }
-    if (companion && pd < 3.2) {
+    if (companion && pd < BOARD_RANGE) {
       this.dolphinTow = true;
+      // look at an island and the dolphin offers to take you there
+      if (t > (D.offerAt ?? 0)) this.ferryOffer = this.routes.lookingAt(player.position.x, player.position.z, this.look.x, this.look.z);
       if (!D.towTold && t - D.freedAt > 6) {   // let the thank-you toast finish first
         D.towTold = true;
         toast('The dolphin swims right beside you — whoosh, you’re zooming! 🐬💨', 4000);
@@ -1219,14 +1245,130 @@ export class Game {
     if (D.rippleT <= 0 && D.leapT < 0) { this.spawnRipple(p.x, p.z, 1.1); D.rippleT = companion ? 0.4 : 0.9; }
   }
 
+  // ----- the ferry: ride the dolphin to another island, parade swimming behind -----
+  _startFerry(t) {
+    const D = this.dolphin, p = D.cr.group.position, stop = this.ferryOffer;
+    const route = this.routes.toIsland(stop, p.x, p.z);
+    if (!route) return false;
+    this.ferry = { stop, ...route, s: 0, sp: 0, hop: 0, t: 0, from: this.player.group.position.clone() };
+    this.ferryOffer = null;
+    D.state = 'ferry';
+    D.leapT = -1;
+    D.cr.group.rotation.x = 0;
+    this.sound.friendJoin(7);
+    this.particles.burst('💙', p.clone().setY(1), { count: 5, size: 0.4 });
+    for (const c of [...this.riders.head, ...this.riders.back]) c.hopAt = t + 0.5;
+    toast(`All aboard! Next stop: ${stop.island.name}. ${FERRY_ICON[stop.island.id]}🐬`, 3800);
+    return true;
+  }
+
+  // called by main in place of walking: moves the dolphin and the capybara on its back
+  ferryMove(dt, t, player) {
+    const F = this.ferry, D = this.dolphin, g = D.cr.group, p = g.position;
+    const end = F.path[F.path.length - 1].s;
+    F.t += dt;
+    F.hop = Math.min(1, F.hop + dt / 0.6);
+    // wait for the capybara to land, ease away, ease in to the beach
+    const want = F.hop < 1 ? 0 : Math.min(FERRY_SPEED, 2.5 + (end - F.s) * 1.1);
+    F.sp += (want - F.sp) * Math.min(1, dt * 2.5);
+    F.s = Math.min(end, F.s + F.sp * dt);
+    this._swimPath(F.path, F.s, dt);
+    p.y = -0.3 + Math.sin(t * 2.6) * 0.09;
+    g.rotation.x = -Math.cos(t * 2.6) * 0.05;
+    D.cr.fluke.rotation.x = Math.sin(t * 9) * 0.35;
+    D.rippleT -= dt;
+    if (D.rippleT <= 0) {
+      this.spawnRipple(p.x, p.z, 1.3);
+      if (F.sp > 8) this.particles.burst('💦', p.clone().setY(0.1), { count: 1, size: 0.3, up: 1.6, life: 0.7 });
+      D.rippleT = 0.3;
+    }
+    // the hop aboard, then sit tight
+    const seat = p.y + FERRY_SEAT, k = F.hop;
+    player.position.set(
+      F.from.x + (p.x - F.from.x) * k,
+      F.from.y + (seat - F.from.y) * k + 4 * 0.9 * k * (1 - k),
+      F.from.z + (p.z - F.from.z) * k);
+    player.rotation.y = g.rotation.y;
+    if (F.s >= end - 0.05) this._endFerry(t, true);
+  }
+
+  // hop off, at the beach or (E mid-ride) wherever you are
+  _endFerry(t, arrived) {
+    const F = this.ferry, D = this.dolphin, p = D.cr.group.position, pl = this.player.group;
+    this.ferry = null;
+    D.state = 'free';
+    D.companion = true;
+    D.offerAt = t + 1.5;       // so a second press doesn't set straight off again
+    this.rushUntil = t + 5;
+    pl.position.x = p.x; pl.position.z = p.z;
+    if (arrived) {
+      pl.position.x += F.dock.landX * 1.2; pl.position.z += F.dock.landZ * 1.2;
+      pl.rotation.y = Math.atan2(F.dock.landX, F.dock.landZ);
+      // a first visit gets its own greeting a few steps up the beach
+      if (!this.ferryTold) {
+        this.ferryTold = true;
+        toast(`Here we are! The dolphin will wait for you. Squeak (${navigator.maxTouchPoints > 0 ? '🎵' : 'Q'}) by the sea and it will come. 🐬`, 5500);
+      } else toast(`Here we are: ${F.stop.island.name}! ${FERRY_ICON[F.stop.island.id]}`, 3200);
+    }
+    this.sound.splash();
+    this.particles.burst('💦', pl.position.clone().setY(0.3), { count: 6, size: 0.35, up: 2.4 });
+  }
+
+  _swimPath(path, s, dt) {
+    const g = this.dolphin.cr.group, at = along(path, s, this._cur);
+    g.position.x = at.x; g.position.z = at.z;
+    const ahead = along(path, s + 1.5, this._cur);
+    const dx = ahead.x - g.position.x, dz = ahead.z - g.position.z;
+    if (Math.hypot(dx, dz) < 0.05) return;
+    let diff = Math.atan2(dx, dz) - g.rotation.y;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    g.rotation.y += diff * Math.min(1, dt * 5);
+  }
+
+  // squeak by the sea and the dolphin comes, however far away you left it
+  _callDolphin(player, t) {
+    const D = this.dolphin, p = D.cr.group.position;
+    if (D.state !== 'free') return;
+    const pd = Math.hypot(player.position.x - p.x, player.position.z - p.z);
+    if (pd < BOARD_RANGE) {
+      if (!D.companion && D.leapT < 0) D.leapAt = t;    // hello!
+      return;
+    }
+    const path = this.routes.toPoint(p.x, p.z, player.position.x, player.position.z);
+    if (!path) return;    // too far inland to hear a splash
+    D.state = 'called';
+    D.companion = false;
+    D.path = path; D.s = 0; D.leapT = -1;
+    // already playing close by: it just comes over and leaps, no announcement
+    if (pd >= 14) toast('A happy click answers from across the water. The dolphin is on its way! 🐬', 3600);
+  }
+
+  _updateCalled(dt, t) {
+    const D = this.dolphin, g = D.cr.group, p = g.position, end = D.path[D.path.length - 1].s;
+    D.s = Math.min(end, D.s + Math.min(18, 3 + (end - D.s) * 1.5) * dt);
+    this._swimPath(D.path, D.s, dt);
+    p.y = -0.3 + Math.sin(t * 5) * 0.15;
+    g.rotation.x = -Math.cos(t * 5) * 0.15;
+    D.cr.fluke.rotation.x = Math.sin(t * 9) * 0.35;
+    D.rippleT -= dt;
+    if (D.rippleT <= 0) { this.spawnRipple(p.x, p.z, 1.2); D.rippleT = 0.3; }
+    if (D.s >= end - 0.05) {
+      D.state = 'free';
+      D.home = this.routes.openWater(p.x, p.z, 3);
+      D.leapAt = t + 0.3;
+    }
+  }
+
   _freeDolphin(t) {
     const D = this.dolphin;
+    this.routes = new SeaRoutes(this.world);
     D.state = 'free';
     D.freedAt = t;
     D.icon.visible = false;
     D.cr.shadow.visible = false;
     D.cr.group.rotation.z = 0;
-    D.angle = Math.atan2(D.cr.group.position.z - (DOLPHIN.z + D.sea.z * 5.5), D.cr.group.position.x - (DOLPHIN.x + D.sea.x * 5.5));
+    D.angle = Math.atan2(D.cr.group.position.z - D.home.z, D.cr.group.position.x - D.home.x);
     D.leapAt = t + 1.2;
     this.sound.splash();
     this.sound.friendJoin(7);
@@ -1414,6 +1556,19 @@ export class Game {
 
   _updatePrompt(playerPos) {
     const card = $('prompt-card');
+    if (this.ferry && this.ferry.t > 4) {   // then get out of the way of the view
+      card.classList.remove('show');
+      return;
+    }
+    if (this.ferry || this.ferryOffer) {
+      const isl = (this.ferry ? this.ferry.stop : this.ferryOffer).island;
+      card.classList.add('show');
+      $('prompt-name').textContent = this.ferry ? `Riding to ${isl.name} ${FERRY_ICON[isl.id]}` : 'Dolphin Ferry 🐬';
+      $('prompt-line').textContent = this.ferry ? `Press ${actKey()} to hop off early.`
+        : `Press ${actKey()} to ride to ${isl.name} ${FERRY_ICON[isl.id]}. Look around to pick another island.`;
+      $('prompt-progress').style.display = 'none';
+      return;
+    }
     const f = this.nearestActionable(playerPos);
     const giveTo = f && this._canSatisfy(f) ? null : this._necklaceTarget(playerPos, f);
     if (!f && !giveTo) {
@@ -1511,6 +1666,7 @@ export class Game {
   }
 
   squeak(player, t) {
+    this._callDolphin(player, t);
     this.sound.squeak();
     this.particles.burst('🎵', player.position.clone().add(new THREE.Vector3(0, 1.3, 0)), { count: 3, size: 0.4, up: 1.8, life: 1 });
     for (const c of [...this.riders.head, ...this.riders.back]) c.hopAt = t + 0.1 + Math.random() * 0.25;
