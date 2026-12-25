@@ -1473,6 +1473,7 @@ export class Game {
     if (W.state === 'open') {
       if (!this.hollowTold && d < 4.6) {      // past the flowers, so picking one can't hide this
         this.hollowTold = true;
+        this.springToastAt = t;    // let this be read before the pool has its say
         this.sound.pickup();
         toast('Moorhen Hollow! Somebody is keeping three small secrets warm in here. Shhh. 🪺', 4800);
       }
