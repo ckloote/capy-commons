@@ -771,10 +771,10 @@ export class Game {
       const spr = this.world.springAt(player.position.x, player.position.z);
       if (t - this.springToastAt > 16 || (spr && spr !== this.lastSpring && t - this.springToastAt > 4)) {
         this.springToastAt = t;
+        this.lastSpring = spr;
         toast((spr || this.world.springs[0]).line);
         this.sound.pickup();
       }
-      this.lastSpring = spr;
       this.boostUntil = t + 10;
       if (Math.random() < dt * 3) {
         this.particles.burst('✨', player.position.clone().add(new THREE.Vector3(0, 0.8, 0)), { count: 2, size: 0.3, up: 1.4, life: 0.9 });
@@ -1473,7 +1473,7 @@ export class Game {
     if (W.state === 'open') {
       if (!this.hollowTold && d < 4.6) {      // past the flowers, so picking one can't hide this
         this.hollowTold = true;
-        this.springToastAt = t - 11;    // of 16: the pool has its say in 5 s, once this has been read
+        this.springToastAt = t;    // the pool has its say 4 s later, once this has been read
         this.sound.pickup();
         toast('Moorhen Hollow! Somebody is keeping three small secrets warm in here. Shhh. 🪺', 4800);
       }
