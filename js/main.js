@@ -137,7 +137,9 @@ function step(dt, t) {
   }
 
   const boost = t < game.boostUntil;
-  const h = world.groundAt(g.position.x, g.position.z, g.position.y);
+  // The last frame's rendered hop must not lift a swimmer onto the log or cliff.
+  const feetY = g.position.y - hopY;
+  const h = world.groundAt(g.position.x, g.position.z, feetY);
   const swimming = -h >= player.swimSink;
   const wading = !swimming && h < -0.02;
   // swimming beside the freed dolphin is much faster
@@ -155,7 +157,7 @@ function step(dt, t) {
     if (len > 0) { dx /= len; dz /= len; }
     let nx = g.position.x + dx * speed * mv.len * dt;
     let nz = g.position.z + dz * speed * mv.len * dt;
-    const solid = world.collide(nx, nz, 0.55, g.position.y);
+    const solid = world.collide(nx, nz, 0.55, feetY, g.position);
     nx = solid.x; nz = solid.z;
     if (Math.hypot(nx, nz) < SEA_R) {
       g.position.x = nx; g.position.z = nz;
@@ -180,8 +182,8 @@ function step(dt, t) {
 
   // dynamic bodies are solid too: no phasing through the ocelot or friends
   if (!riding) {
-    const sep = game.separate(g.position.x, g.position.z, 0.5, player);
-    const re = world.collide(sep.x, sep.z, 0.55, g.position.y);
+    const sep = game.separate(g.position.x, g.position.z, 0.5, player, feetY);
+    const re = world.collide(sep.x, sep.z, 0.55, feetY, g.position);
     g.position.x = re.x; g.position.z = re.z;
   }
 
@@ -194,7 +196,7 @@ function step(dt, t) {
   if (riding) game.ferryMove(dt, t, g);
 
   // same rule as the parade: wade on the floor while shallow, float once deep
-  const h2 = world.groundAt(g.position.x, g.position.z, g.position.y);
+  const h2 = world.groundAt(g.position.x, g.position.z, feetY);
   const aboard = !!game.ferry;   // false on the frame you hop off
   const nowSwimming = !aboard && -h2 >= player.swimSink;
   if (nowSwimming && !wasSwimming) {
@@ -277,7 +279,7 @@ function step(dt, t) {
 }
 
 function doSqueak(t) {
-  hopV = 5.5;
+  if (hopY === 0) hopV = 5.5;
   game.squeak(player.group, t);
 }
 

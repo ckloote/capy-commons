@@ -1507,7 +1507,7 @@ export class Game {
   }
 
   // push (x,z) out of dynamic bodies (ocelot + friends); `skip` excludes self
-  separate(x, z, r, skip) {
+  separate(x, z, r, skip, feetY) {
     const bump = (bg, br) => {
       const dx = x - bg.position.x, dz = z - bg.position.z;
       const min = br + r;
@@ -1527,13 +1527,19 @@ export class Game {
         bump({ position: { x: dg.position.x + fx * s, z: dg.position.z + fz * s } }, 0.7);
       }
     }
-    // a pile of friends on the plate makes room: it must never pen you in
-    const piled = (f) => this.gathering && f.state === 'following';
+    // The log is too narrow to pass a follower, especially when turning back.
+    const bridge = this.world.bridge;
+    const makeRoom = this.gathering || bridge.deckAt(x, z, feetY) !== null;
+    const yieldsToPlayer = (f) => {
+      if (f.state !== 'following') return false;
+      const p = f.cr.group.position;
+      return makeRoom || bridge.deckAt(p.x, p.z, p.y) !== null;
+    };
     for (const f of this.friends) {
-      if (f.cr !== skip && !piled(f)) bump(f.cr.group, Math.min(f.cr.shadowR, 1.1) * 0.7);
+      if (f.cr !== skip && !yieldsToPlayer(f)) bump(f.cr.group, Math.min(f.cr.shadowR, 1.1) * 0.7);
     }
     for (const c of this.critters) {
-      if (c.cfg.kind === 'cousin' && c.cr !== skip && !piled(c)) bump(c.cr.group, 0.5);
+      if (c.cfg.kind === 'cousin' && c.cr !== skip && !yieldsToPlayer(c)) bump(c.cr.group, 0.5);
     }
     return { x, z };
   }
@@ -1551,7 +1557,7 @@ export class Game {
         // wriggling free of a wedge: ignore obstacles briefly
         fw._noClipT -= dt;
       } else {
-        const solid = this.world.collide(nx, nz, Math.min(fw.cr.shadowR, 0.8) * 0.7, g.position.y);
+        const solid = this.world.collide(nx, nz, Math.min(fw.cr.shadowR, 0.8) * 0.7, g.position.y, g.position);
         nx = solid.x; nz = solid.z;
       }
       if (fw.landOnly && heightAt(nx, nz) < 0.08) {

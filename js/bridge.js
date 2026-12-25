@@ -127,14 +127,17 @@ export class LogBridge {
   }
 
   // the rock's cliffs and the log's edges, for someone of feet height y
-  constrain(x, z, y) {
+  constrain(x, z, y, from) {
     const deck = this.deckAt(x, z, y);
-    if (deck !== null) {
-      if (deck - heightAt(x, z) > 0.4) {     // out over the drop: no falling off
-        const { w } = this._local(x, z), over = w - Math.max(-RAIL, Math.min(RAIL, w));
-        x += U.z * over; z -= U.x * over;
+    // A fast step can cross the rail and miss the deck in one frame.
+    // Keep the ends open and let swimmers pass freely underneath.
+    if (deck !== null || (from && this.deckAt(from.x, from.z, y) !== null)) {
+      const { s, w } = this._local(x, z);
+      if (s >= 0 && s <= this.len && this._deckY(s) - heightAt(x, z) > 0.4) {
+        const over = w - Math.max(-RAIL, Math.min(RAIL, w));
+        return { x: x + U.z * over, z: z - U.x * over };
       }
-      return { x, z };
+      if (deck !== null) return { x, z };
     }
     const dx = x - LOOKOUT.x, dz = z - LOOKOUT.z, d = Math.hypot(dx, dz) || 0.001;
     const inner = LOOKOUT.R - 0.5, outer = LOOKOUT.R + 1.9;

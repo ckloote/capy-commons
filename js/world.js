@@ -303,7 +303,7 @@ export function createWorld(scene, T) {
   world.colliders = [];
   world.seaBlocks = [];   // places only the dolphin has to steer round
   // y: the mover's feet height, needed to tell the log bridge from the water under it
-  world.collide = (x, z, r, y) => {
+  world.collide = (x, z, r, y, from) => {
     for (let pass = 0; pass < 2; pass++) {
       for (const c of world.colliders) {
         const dx = x - c.x, dz = z - c.z;
@@ -316,7 +316,7 @@ export function createWorld(scene, T) {
         x += dx * push; z += dz * push;
       }
     }
-    return world.bridge ? world.bridge.constrain(x, z, y) : { x, z };
+    return world.bridge ? world.bridge.constrain(x, z, y, from) : { x, z };
   };
 
   // sky dome (gradient shader; uniforms lerped for finale nightfall)
