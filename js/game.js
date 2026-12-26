@@ -1,6 +1,7 @@
 // game.js — friends, items, conga line, grove delivery, finale, particles, UI
 import * as THREE from 'three';
-import { BUILDERS, makeDuckling, makeOcelot, makeDolphin, makeTurtle, makeFrog, makeSongbird, makeCousin } from './creatures.js';
+import { BUILDERS, makeDuckling, makeOcelot, makeDolphin, makeTurtle, makeFrog, makeSongbird, makeCousin, makeElder } from './creatures.js';
+import { ELDER, Elder, homeLine, joinedLine } from './elder.js';
 import { heightAt, GROVE, ISLAND_R, ISLANDS, PADDY, REED_ISLE, SEA_R } from './world.js';
 import { SeaRoutes, along } from './ferry.js';
 import { PLATE_R } from './bridge.js';
@@ -350,6 +351,15 @@ export class Game {
       this.auraOpacity = 0;
       scene.add(this.auraRing);
     }
+    // Granny Yuzu, dozing where you wake up
+    {
+      const cr = makeElder(T);
+      cr.group.position.set(ELDER.x, heightAt(ELDER.x, ELDER.z) - 0.26, ELDER.z);
+      cr.group.rotation.y = Math.atan2(-ELDER.x, 4 - ELDER.z) + 0.3;
+      for (const L of cr.legs) L.visible = false;
+      scene.add(cr.group);
+      this.elder = { cr, talk: new Elder(), awake: 0, turn: 0, zzzT: 1, joinedAt: null, homeAt: null };
+    }
     this.look = { x: 0, z: -1 };  // set by main: which way the camera faces
     this.ferry = null;            // { stop, path, dock, s, … } while riding the dolphin
     this.ferryOffer = null;       // the stop E would take you to right now
@@ -469,6 +479,10 @@ export class Game {
     if (this.ferry) { this._endFerry(t, false); return true; }
     // beside the dolphin the ride comes first (the parade's bare necks are always in reach out here)
     if (this.ferryOffer) return this._startFerry(t);
+    if (this._elderNear(playerPos)) {
+      if (this.elder.talk.next(t)) this.sound.mumble();
+      return this.elder.talk.more;     // with nothing more to say, just squeak hello
+    }
     const f = this.nearestActionable(playerPos);
     if (f && this._canSatisfy(f)) {
       if (f.cfg.want !== 'ducklings') delete this.inventory[f.cfg.want];
@@ -791,6 +805,7 @@ export class Game {
     if (this.finaleStarted) this._updateFinale(dt, t);
 
     // prompt card
+    this._updateElder(dt, t, player.position);
     this._updatePrompt(player.position);
   }
 
@@ -1403,6 +1418,63 @@ export class Game {
     toast('SPLASH! Bill is free! He clicks a happy thank-you and leaps for joy. 🐬💙  (Swim out to say hi!)', 5500);
   }
 
+  // ----- Granny Yuzu -----
+  _elderNear(p) { return !this.ferry && Math.hypot(p.x - ELDER.x, p.z - ELDER.z) < ELDER.range; }
+  _elderSays(line, ms) { this.sound.mumble(); toast(`🍊 Granny Yuzu: “${line}”`, ms); }
+
+  // what she can see from where she sits
+  _elderView() {
+    const walking = this.friends.filter((f) => f.state === 'following'), one = walking.length === 1 && walking[0].cfg;
+    const HE = ['tapir', 'otter', 'caiman'], SHE = ['heron', 'duck'];
+    const hana = this.friends.find((f) => f.cfg.id === 'heron');
+    const shyHana = hana.state === 'waiting' && this._paradeFriends() < hana.cfg.auraNeed;
+    const far = (f) => Math.hypot(f.home.x - ELDER.x, f.home.z - ELDER.z);
+    const w = this.friends.filter((f) => f.state === 'waiting' && !(f === hana && shyHana)).sort((a, b) => far(a) - far(b))[0];
+    return {
+      finale: this.finaleStarted, homed: this.homed, zen: this.zen,
+      begun: this.friends.some((f) => f.state !== 'waiting'),
+      who: one ? (HE.includes(one.id) ? 'him' : SHE.includes(one.id) ? 'her' : shortName(one)) : walking.length ? 'them' : null,
+      waiting: w && { name: shortName(w.cfg), x: w.home.x, z: w.home.z },
+      hana: shyHana,
+      bill: this.dolphin.state === 'stranded',
+      log: this.world.bridge.state === 'up',
+      // she won't spoil what you haven't found
+      mist: !!this.mistTold && this.world.mist.state === 'thick',
+      reeds: !!this.reedsTold && this.world.reeds.state === 'thick',
+    };
+  }
+
+  _updateElder(dt, t, p) {
+    const E = this.elder, g = E.cr.group, near = this._elderNear(p), s = this._elderView();
+    if (E.talk.update(t, near, s) && near) this.sound.mumble();
+    // her first two "well done"s carry across the commons, once the thank-yous are over
+    if (s.who && E.joinedAt === null) E.joinedAt = t + 10.5;
+    if (s.homed && E.homeAt === null) E.homeAt = t + 2;
+    if (!s.finale) {
+      if (!E.talk.told.home && s.homed && t > E.homeAt) {
+        E.talk.told.home = E.talk.told.joined = true;
+        this._elderSays(homeLine(s.homed), 6000);
+      } else if (!E.talk.told.joined && !s.homed && s.who && t > E.joinedAt) {
+        E.talk.told.joined = true;
+        this._elderSays(joinedLine(s.who), 5500);
+      }
+    }
+    // she dozes until you come close, then looks up at you
+    const d = Math.hypot(p.x - ELDER.x, p.z - ELDER.z);
+    E.awake += ((d < 7 ? 1 : 0) - E.awake) * Math.min(1, dt * 3);
+    let turn = Math.atan2(p.x - g.position.x, p.z - g.position.z) - g.rotation.y;
+    turn = Math.max(-0.9, Math.min(0.9, Math.atan2(Math.sin(turn), Math.cos(turn))));
+    E.turn += (turn * E.awake - E.turn) * Math.min(1, dt * 3);
+    E.cr.update(dt, t, false);
+    E.cr.head.rotation.x = 0.34 * (1 - E.awake);
+    E.cr.head.rotation.y = E.turn;
+    if (d > 7 && d < 30 && (E.zzzT -= dt) < 0) {
+      E.zzzT = 2.4;
+      this.particles.burst('💤', g.position.clone().add(new THREE.Vector3(0.3, 1.6, 0)),
+        { count: 1, size: 0.42, up: 0.8, speed: 0.2, life: 1.7, gravity: 0.35, spread: 0.2 });
+    }
+  }
+
   // ----- the misty path: a songbird on your head sees over it -----
   _updateMist(dt, t, player, camera) {
     const M = this.world.mist, p = player.position;
@@ -1755,6 +1827,14 @@ export class Game {
       $('prompt-name').textContent = this.ferry ? `Riding to ${isl.name} ${FERRY_ICON[isl.id]}` : 'Bill’s Ferry 🐬';
       $('prompt-line').textContent = this.ferry ? `Press ${actKey()} to hop off early.`
         : `Press ${actKey()} to ride to ${isl.name} ${FERRY_ICON[isl.id]}. Look around to pick another island.`;
+      $('prompt-progress').style.display = 'none';
+      return;
+    }
+    if (this._elderNear(playerPos)) {
+      const E = this.elder.talk;
+      card.classList.add('show');
+      $('prompt-name').textContent = ELDER.name;
+      $('prompt-line').textContent = `“${E.line}”` + (E.more ? `  Press ${actKey()} to hear more.` : '');
       $('prompt-progress').style.display = 'none';
       return;
     }

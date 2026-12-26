@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { LogBridge } from './bridge.js';
 import { MistBank } from './mist.js';
 import { ReedWall } from './reeds.js';
+import { ELDER } from './elder.js';
 
 // ---------- deterministic noise ----------
 function hash(x, z) {
@@ -1238,6 +1239,8 @@ export function createWorld(scene, T) {
     world.springs.push({ x: p.x, z: p.z, r: p.r + 0.3, pool: p,
       line: 'Milky mineral water, hot and fizzy. Every muscle melts. Zoomies unlocked! ♨️⚡' });
   }
+  world.colliders.push({ x: ELDER.x, z: ELDER.z, r: 0.95 });     // Granny Yuzu isn't moving for anyone
+
   // ---------- Mistsong Isle: a warm pool with a very old bather ----------
   {
     const { x, z } = MIST_ISLE, h = heightAt(x, z), g = new THREE.Group();

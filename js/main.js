@@ -5,6 +5,7 @@ import { makeCapybara } from './creatures.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { Game, toast } from './game.js';
+import { WAKING } from './elder.js';
 import { Legend, legendSeen, markLegendSeen } from './legend.js';
 
 const canvas = document.getElementById('game-canvas');
@@ -388,7 +389,7 @@ async function begin(withLegend) {
 function startPlaying() {
   document.getElementById('hud').classList.remove('hidden');
   setTimeout(() => {
-    toast('Find the eight friends of the commons and lead them to the glowing grove in the north. 🌿', 6500);
+    game._elderSays(WAKING, 7500);
   }, 800);
   setTimeout(() => {
     if (game && game.followers.length === 0) {

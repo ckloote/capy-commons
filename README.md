@@ -60,6 +60,11 @@ parade (the ocelot certainly notices).
 make a necklace 📿. Walk up to any friend and press E / 🐾 to give it; they
 wear it for the rest of the game, and it earns a big chunk of trust for free. Picked flowers grow back.
 
+**Granny Yuzu** dozes a few steps from where you wake up, with moss on her
+back and a yuzu on her head. She talks you through your first friend, and
+after that she has a hint whenever you stop by: press E / 🐾 to hear more.
+You can also ignore her completely and just wander.
+
 **Bill the Dolphin is stranded on the west beach,** and far too heavy for one
 capybara — come back with friends in your parade and push him into the sea
 together. He doesn't forget a favour: swim up to him, look toward an island,

@@ -119,6 +119,11 @@ export class Sound {
     });
   }
 
+  mumble() {   // an old capybara clearing her throat
+    if (!this.ctx) return;
+    const t = this._now();
+    [210, 180, 235, 170].forEach((f, i) => this._tone(f, t + i * 0.13, 0.12, { type: 'triangle', gain: 0.07, glideTo: f * 0.85 }));
+  }
   snore() {
     if (!this.ctx) return;
     const t = this._now();

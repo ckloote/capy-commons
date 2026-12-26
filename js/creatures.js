@@ -228,6 +228,28 @@ export function makeCousin(T) {
 }
 
 // ---------- Tapir ----------
+// Granny Yuzu: big, grey, mossy, and never without her fruit
+export function makeElder(T) {
+  const cr = makeCapybara(T, 1.18);
+  const tinted = new Set();
+  cr.group.traverse((o) => {
+    if (o.isMesh && o.material.map && !tinted.has(o.material)) { tinted.add(o.material); o.material.color.set(0xb4bccb); }
+  });
+  cr.head.children[1].material = solid(0xb3a797);      // a grey muzzle
+  const ball = new THREE.SphereGeometry(1, 10, 8), moss = solid(0x7d9a4e);
+  for (const [x, y, z, sx, sy, sz] of [[0.05, 1.08, -0.2, 0.3, 0.07, 0.36], [-0.24, 1.0, 0.2, 0.17, 0.08, 0.2], [0.27, 0.97, -0.5, 0.15, 0.08, 0.18]]) {
+    const m = new THREE.Mesh(ball, moss);
+    m.position.set(x, y, z); m.scale.set(sx, sy, sz);
+    m.rotation.z = -x * 1.4;
+    cr.group.add(m);
+  }
+  const yuzu = new THREE.Mesh(ball, solid(0xffb63d));
+  yuzu.scale.set(0.17, 0.155, 0.17); yuzu.position.y = 0.15;
+  const leaf = new THREE.Mesh(ball, solid(0x4f7a34));
+  leaf.scale.set(0.09, 0.015, 0.045); leaf.position.set(0.07, 0.31, 0); leaf.rotation.z = 0.3;
+  cr.slots.head.add(yuzu, leaf);
+  return cr;
+}
 export function makeTapir(T) {
   const hide = mat(T.fur_dark);
   const g = new THREE.Group();
