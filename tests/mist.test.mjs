@@ -30,6 +30,7 @@ async function setup(t) {
   globalThis.document = { createElement: el, getElementById: el };
   globalThis.window = { addEventListener, innerWidth: 900, innerHeight: 600, devicePixelRatio: 1 };
   globalThis.requestAnimationFrame = () => {};
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => '1', setItem() {} } });   // opening already seen
   t.mock.method(globalThis, 'setTimeout', () => 0);  // skip delayed UI hints
   await import('../js/main.js?' + encodeURIComponent(t.name));
   await events.click();

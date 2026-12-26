@@ -223,8 +223,9 @@ springs, rice paddies, riverbank); narrative hook: the annual pilgrimage to
    bridge ✅ shipped in commit 29 and the misty path ✅ in commit 30. The
    reed wall ✅ in commit 31, at its own islet off the SW shore (the
    riverbank is an island now). That completes Phase 4.
-5. **Narrative framing.** Opening vignette of the Gathering legend, elder
-   capybara NPC as tutorial, finale reworked so *every* creature settles in.
+5. **Narrative framing.** Opening vignette of the Gathering legend ✅
+   (commit 32), elder capybara NPC as tutorial, finale reworked so *every*
+   creature settles in.
 6. **Persistence & polish.** localStorage save/continue, instancing perf
    pass, per-biome audio layers, reduce-motion/button-size options.
 
@@ -920,6 +921,31 @@ springs, rice paddies, riverbank); narrative hook: the annual pilgrimage to
     out again six times, nobody left behind; dolphin calls from 8 sides,
     204 ferry routes; the other puzzles and the finale; zero JS errors.
     `tests/reeds.test.mjs`.
+
+- **Commit 32 (Phase 5): The opening legend.**
+  - Five scenes over the real world (`SCENES` in `js/legend.js`: seconds,
+    camera from/to, look from/to, words), about 25 s. The words were agreed
+    with the user first. The last shot is the great guide: you, asleep.
+  - `Legend` only keeps time and aims the camera; main.js owns the page
+    (`startLegend`, `legendStep`, `endLegend`). While it plays, `step` does
+    nothing else: no zen, no ocelot, no HUD.
+  - Tap or any key turns the page; Skip or Escape ends it. Presses in the
+    first 0.4 s are ignored, so a double click on Begin costs nothing, and
+    presses never leak into the game.
+  - Remembered in localStorage (`capy-legend-seen`); if storage is blocked
+    it just plays again. Then Begin goes straight in, and "Watch the legend"
+    replaces the tagline. `prefers-reduced-motion` holds the camera still.
+  - Scene 3's camera spot was searched for: most animals in view with no
+    tree in the way, at both screen shapes. Recheck it if the home layout
+    ever changes.
+  - Tests that go through Begin set the "seen" flag first.
+    `tests/legend.test.mjs` covers the rest.
+
+- **Commit 33: The dolphin is called Bill.** Named by the user. Every toast,
+  card and the README say Bill (or Bill the Dolphin); code still says
+  `dolphin`. Bill is a he. Also fixed: the one-time "squeak and he'll come"
+  hint after the first ride was overwritten at once by a new island's
+  greeting; the greeting now waits 5.5 s (`greetAt`).
 
 ### Status: feature-complete (as the v1 fetch-quest game)
 Remaining niceties if time allows: idle capybara ear wiggles, more ambient

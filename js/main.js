@@ -5,6 +5,7 @@ import { makeCapybara } from './creatures.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { Game, toast } from './game.js';
+import { Legend, legendSeen, markLegendSeen } from './legend.js';
 
 const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -49,6 +50,7 @@ let camIdle = 0;     // seconds since the camera was last dragged
 let napping = false;
 let napZZZTimer = 0, snoreTimer = 0, napZoom = 0;
 let wander = null;   // { target, t } during the zen-zero stroll
+let legend = null;   // the opening, while it plays
 let frozen = false;  // test hook: stop the rAF game step so a script can drive a fixed clock
 const clock = new THREE.Clock();
 
@@ -70,6 +72,7 @@ function buildGame() {
     teleport(x, z) { player.group.position.set(x, Math.max(heightAt(x, z), 0), z); },
     heightAt,
     setCam(yaw, pitch, dist) { camYaw = yaw; if (pitch !== undefined) camPitch = pitch; if (dist !== undefined) camDist = dist; },
+    get legend() { return legend; },
     freeze(on = true) { frozen = on; },
     tick: (dt, t) => step(dt, t),
     get napping() { return napping; },
@@ -84,6 +87,7 @@ const curTmp = { x: 0, z: 0 };
 const camPos = new THREE.Vector3();
 
 function step(dt, t) {
+  if (legend) { legendStep(dt, t); return; }
   const g = player.group;
   let mv = input.moveVec();
 
@@ -286,6 +290,67 @@ function step(dt, t) {
   world.update(dt, t);
 }
 
+// ---------- the opening ----------
+const legendEl = document.getElementById('legend');
+const legendText = document.getElementById('legend-text');
+const legendVeil = document.getElementById('legend-veil');
+const legendSkip = document.getElementById('legend-skip');
+let legendLine = '';
+
+function legendKey(e) {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || ['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+  if (e.code === 'Escape') legend.skip();
+  // Enter or Space on the Skip button presses it
+  else if (e.target !== legendSkip || (e.code !== 'Enter' && e.code !== 'Space')) legend.next();
+}
+
+function startLegend() {
+  const still = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  legend = new Legend(player.group, { still });
+  legendLine = '';
+  legendEl.classList.add('show');
+  window.addEventListener('keydown', legendKey);
+  legendEl.onclick = (e) => { if (e.target === legendSkip) legend.skip(); else legend.next(); };
+  game.update(0, clock.elapsedTime, player.group, false, camera);   // put everything in its place
+}
+
+function legendStep(dt, t) {
+  legend.update(dt, camera);
+  // asleep the whole time, as it turns out
+  const g = player.group;
+  g.position.y = heightAt(g.position.x, g.position.z) - 0.22;
+  player.update(dt, t, false);
+  for (const L of player.legs) L.visible = false;
+  player.head.rotation.x = 0.32;
+  if (legend.scene.text === '…Zzz.' && (napZZZTimer -= dt) <= 0) {
+    napZZZTimer = 1.5;
+    sound.snore();
+    game.particles.burst('💤', g.position.clone().add(new THREE.Vector3(0.35, 1.05, 0.3)),
+      { count: 1, size: 0.42, up: 0.8, speed: 0.2, life: 1.7, gravity: 0.35, spread: 0.2 });
+  }
+  game.particles.update(dt);
+  for (const f of [...game.friends, ...game.critters]) f.cr.update(dt, t, false);
+  world.update(dt, t);
+  if (legend.done) { endLegend(); return; }
+  if (legend.scene.text !== legendLine) legendText.textContent = legendLine = legend.scene.text;
+  const veil = legend.veil;
+  legendVeil.style.opacity = veil.toFixed(2);
+  legendText.style.opacity = (1 - veil).toFixed(2);
+}
+
+function endLegend() {
+  legend = null;
+  markLegendSeen();
+  legendEl.classList.remove('show');
+  window.removeEventListener('keydown', legendKey);
+  // whatever was pressed to turn the page isn't meant for the game
+  input.takeAction(); input.takeSqueak(); input.takeNap(); input.takeCamDeltas();
+  napZZZTimer = 0;
+  hopV = 4;                 // up you get
+  sound.squeak();
+  startPlaying();
+}
+
 function doSqueak(t) {
   if (hopY === 0) hopV = 5.5;
   game.squeak(player.group, t);
@@ -302,8 +367,10 @@ function animate() {
 // ---------- boot ----------
 const beginBtn = document.getElementById('begin-btn');
 const note = document.getElementById('loading-note');
-beginBtn.addEventListener('click', async () => {
-  beginBtn.disabled = true;
+const legendBtn = document.getElementById('legend-btn');
+
+async function begin(withLegend) {
+  beginBtn.disabled = legendBtn.disabled = true;
   note.textContent = 'Waking the wetland…';
   try {
     await texturesReady;
@@ -312,9 +379,14 @@ beginBtn.addEventListener('click', async () => {
   }
   if (!world) buildGame();
   sound.start();
+  if (withLegend) startLegend();
   document.getElementById('title-screen').classList.add('hidden');
-  document.getElementById('hud').classList.remove('hidden');
   started = true;
+  if (!withLegend) startPlaying();
+}
+
+function startPlaying() {
+  document.getElementById('hud').classList.remove('hidden');
   setTimeout(() => {
     toast('Find the eight friends of the commons and lead them to the glowing grove in the north. 🌿', 6500);
   }, 800);
@@ -325,4 +397,9 @@ beginBtn.addEventListener('click', async () => {
         : 'WASD to walk · drag to look · E to interact · Q to squeak · Z to nap', 7000);
     }
   }, 9000);
-});
+}
+
+// the first time, Begin tells the legend; after that it's there if you ask
+if (legendSeen()) legendBtn.classList.add('show');
+legendBtn.addEventListener('click', () => begin(true));
+beginBtn.addEventListener('click', () => begin(!legendSeen()));
