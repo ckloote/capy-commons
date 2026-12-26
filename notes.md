@@ -943,7 +943,9 @@ springs, rice paddies, riverbank); narrative hook: the annual pilgrimage to
 
 - **Commit 33: The dolphin is called Bill.** Named by the user. Every toast,
   card and the README say Bill (or Bill the Dolphin); code still says
-  `dolphin`. The text uses no pronoun for Bill, so keep it that way.
+  `dolphin`. Bill is a he. Also fixed: the one-time "squeak and he'll come"
+  hint after the first ride was overwritten at once by a new island's
+  greeting; the greeting now waits 5.5 s (`greetAt`).
 
 ### Status: feature-complete (as the v1 fetch-quest game)
 Remaining niceties if time allows: idle capybara ear wiggles, more ambient

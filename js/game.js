@@ -752,7 +752,7 @@ export class Game {
     {
       const px = player.position.x, pz = player.position.z;
       const isl = heightAt(px, pz) > -0.3 ? this.world.islandAt(px, pz) : null;
-      if (isl && isl.arrive && !this.visited.has(isl.id)) {
+      if (isl && isl.arrive && !this.visited.has(isl.id) && t > (this.greetAt || 0)) {
         this.visited.add(isl.id);
         toast(isl.arrive, 4800);
         this.sound.pickup();
@@ -1156,7 +1156,7 @@ export class Game {
       }
       if (!D.noticed && pd < 12) {
         D.noticed = true;
-        toast('Oh no! Bill the Dolphin is stranded on the sand! 🐬 Bill needs to get back to the sea…', 4500);
+        toast('Oh no! Bill the Dolphin is stranded on the sand! 🐬 He needs to get back to the sea…', 4500);
       }
       // pushing: in contact on the land side, walking toward the sea
       const toD = new THREE.Vector3(p.x - player.position.x, 0, p.z - player.position.z);
@@ -1327,10 +1327,10 @@ export class Game {
     if (arrived) {
       pl.position.x += F.dock.landX * 1.2; pl.position.z += F.dock.landZ * 1.2;
       pl.rotation.y = Math.atan2(F.dock.landX, F.dock.landZ);
-      // a first visit gets its own greeting a few steps up the beach
       if (!this.ferryTold) {
         this.ferryTold = true;
-        toast(`Here we are! Bill will wait for you. Squeak (${navigator.maxTouchPoints > 0 ? '🎵' : 'Q'}) by the sea to call Bill back. 🐬`, 5500);
+        this.greetAt = t + 5.5;     // a new island's own greeting waits until this has been read
+        toast(`Here we are! Bill will wait for you. Squeak (${navigator.maxTouchPoints > 0 ? '🎵' : 'Q'}) by the sea and he’ll come. 🐬`, 5500);
       } else toast(`Here we are: ${F.stop.island.name}! ${FERRY_ICON[F.stop.island.id]}`, 3200);
     }
     this.sound.splash();
@@ -1364,7 +1364,7 @@ export class Game {
     D.companion = false;
     D.path = path; D.s = 0; D.leapT = -1;
     // already playing close by: it just comes over and leaps, no announcement
-    if (pd >= 14) toast('A happy click answers from across the water. Bill is on the way! 🐬', 3600);
+    if (pd >= 14) toast('A happy click answers from across the water. Bill is on his way! 🐬', 3600);
   }
 
   _updateCalled(dt, t) {
@@ -1400,7 +1400,7 @@ export class Game {
     this.particles.burst('💙', pos, { count: 6, size: 0.45 });
     this.zen = Math.min(100, this.zen + 15);
     for (const fw of this.followers) fw.hopAt = t + 0.1 + Math.random() * 0.4;   // the parade cheers
-    toast('SPLASH! Bill is free! A happy click of thanks, and a leap for joy. 🐬💙  (Swim out to say hi!)', 5500);
+    toast('SPLASH! Bill is free! He clicks a happy thank-you and leaps for joy. 🐬💙  (Swim out to say hi!)', 5500);
   }
 
   // ----- the misty path: a songbird on your head sees over it -----
@@ -1789,7 +1789,7 @@ export class Game {
       if (D.state === 'stranded' && D.cr.group.position.distanceTo(playerPos) < 6) {
         card.classList.add('show');
         $('prompt-name').textContent = 'Bill the Dolphin 🐬';
-        $('prompt-line').textContent = `Too heavy alone! Bring ${DOLPHIN.helpersNeeded} friends and push Bill into the sea. ` +
+        $('prompt-line').textContent = `Too heavy alone! Bring ${DOLPHIN.helpersNeeded} friends and push him into the sea. ` +
           `(${Math.min(this._friendsInParade(D.cr.group.position, 15), DOLPHIN.helpersNeeded)}/${DOLPHIN.helpersNeeded} friends)`;
         $('prompt-progress').style.display = 'none';
         return;

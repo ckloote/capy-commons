@@ -61,11 +61,11 @@ make a necklace 📿. Walk up to any friend and press E / 🐾 to give it; they
 wear it for the rest of the game, and it earns a big chunk of trust for free. Picked flowers grow back.
 
 **Bill the Dolphin is stranded on the west beach,** and far too heavy for one
-capybara — come back with friends in your parade and push Bill into the sea
-together. Bill doesn't forget a favour: swim alongside, look toward an
-island, and press E / 🐾 to ride there while your parade swims behind. Press
-again to hop off early. Bill waits wherever you hop off, and a squeak by the
-sea calls Bill back to you.
+capybara — come back with friends in your parade and push him into the sea
+together. He doesn't forget a favour: swim up to him, look toward an island,
+and press E / 🐾 to ride there on his back while your parade swims behind.
+Press again to hop off early. He waits wherever you leave him, and a squeak
+by the sea calls him back to you.
 
 **An old log stands on the north-east shore,** beside a big stone plate with
 a paw print on it. Pile six animals onto the plate (you and any little
