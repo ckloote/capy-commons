@@ -947,6 +947,14 @@ springs, rice paddies, riverbank); narrative hook: the annual pilgrimage to
   hint after the first ride was overwritten at once by a new island's
   greeting; the greeting now waits 5.5 s (`greetAt`).
 
+- **Commit 35: Granny Yuzu, the elder.** Words agreed with the user before
+  building. `js/elder.js` holds her lines and picks them (no three.js, so it
+  tests in Node); game.js holds what she can see (`_elderView`), her head and
+  her 💤. Mist and reed hints wait until you've found those places. Her first
+  two "well done"s arrive as toasts if you're elsewhere. Friend directions
+  are worked out from where she sits; the spring, Bill, Tobi and plate ones
+  are written into the text, so check them if she ever moves.
+
 ### Status: feature-complete (as the v1 fetch-quest game)
 Remaining niceties if time allows: idle capybara ear wiggles, more ambient
 critters. The emoji want-icons depend on the device's emoji font (headless
