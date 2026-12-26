@@ -1156,7 +1156,7 @@ export class Game {
       }
       if (!D.noticed && pd < 12) {
         D.noticed = true;
-        toast('A dolphin is stranded on the sand! 🐬 It needs to get back to the sea…', 4500);
+        toast('Oh no! Bill the Dolphin is stranded on the sand! 🐬 Bill needs to get back to the sea…', 4500);
       }
       // pushing: in contact on the land side, walking toward the sea
       const toD = new THREE.Vector3(p.x - player.position.x, 0, p.z - player.position.z);
@@ -1240,7 +1240,7 @@ export class Game {
       if (t > (D.offerAt ?? 0)) this.ferryOffer = this.routes.lookingAt(player.position.x, player.position.z, this.look.x, this.look.z);
       if (!D.towTold && t - D.freedAt > 6) {   // let the thank-you toast finish first
         D.towTold = true;
-        toast('The dolphin swims right beside you — whoosh, you’re zooming! 🐬💨', 4000);
+        toast('Bill swims right beside you — whoosh, you’re zooming! 🐬💨', 4000);
       }
     }
     // leaps for joy when it's on its own
@@ -1330,7 +1330,7 @@ export class Game {
       // a first visit gets its own greeting a few steps up the beach
       if (!this.ferryTold) {
         this.ferryTold = true;
-        toast(`Here we are! The dolphin will wait for you. Squeak (${navigator.maxTouchPoints > 0 ? '🎵' : 'Q'}) by the sea and it will come. 🐬`, 5500);
+        toast(`Here we are! Bill will wait for you. Squeak (${navigator.maxTouchPoints > 0 ? '🎵' : 'Q'}) by the sea to call Bill back. 🐬`, 5500);
       } else toast(`Here we are: ${F.stop.island.name}! ${FERRY_ICON[F.stop.island.id]}`, 3200);
     }
     this.sound.splash();
@@ -1364,7 +1364,7 @@ export class Game {
     D.companion = false;
     D.path = path; D.s = 0; D.leapT = -1;
     // already playing close by: it just comes over and leaps, no announcement
-    if (pd >= 14) toast('A happy click answers from across the water. The dolphin is on its way! 🐬', 3600);
+    if (pd >= 14) toast('A happy click answers from across the water. Bill is on the way! 🐬', 3600);
   }
 
   _updateCalled(dt, t) {
@@ -1400,7 +1400,7 @@ export class Game {
     this.particles.burst('💙', pos, { count: 6, size: 0.45 });
     this.zen = Math.min(100, this.zen + 15);
     for (const fw of this.followers) fw.hopAt = t + 0.1 + Math.random() * 0.4;   // the parade cheers
-    toast('SPLASH! The dolphin is free! It clicks a happy thank-you and leaps for joy. 🐬💙  (Swim out to say hi!)', 5500);
+    toast('SPLASH! Bill is free! A happy click of thanks, and a leap for joy. 🐬💙  (Swim out to say hi!)', 5500);
   }
 
   // ----- the misty path: a songbird on your head sees over it -----
@@ -1752,7 +1752,7 @@ export class Game {
     if (this.ferry || this.ferryOffer) {
       const isl = (this.ferry ? this.ferry.stop : this.ferryOffer).island;
       card.classList.add('show');
-      $('prompt-name').textContent = this.ferry ? `Riding to ${isl.name} ${FERRY_ICON[isl.id]}` : 'Dolphin Ferry 🐬';
+      $('prompt-name').textContent = this.ferry ? `Riding to ${isl.name} ${FERRY_ICON[isl.id]}` : 'Bill’s Ferry 🐬';
       $('prompt-line').textContent = this.ferry ? `Press ${actKey()} to hop off early.`
         : `Press ${actKey()} to ride to ${isl.name} ${FERRY_ICON[isl.id]}. Look around to pick another island.`;
       $('prompt-progress').style.display = 'none';
@@ -1788,8 +1788,8 @@ export class Game {
       const D = this.dolphin;
       if (D.state === 'stranded' && D.cr.group.position.distanceTo(playerPos) < 6) {
         card.classList.add('show');
-        $('prompt-name').textContent = 'Stranded Dolphin 🐬';
-        $('prompt-line').textContent = `Too heavy alone! Bring ${DOLPHIN.helpersNeeded} friends and push it into the sea. ` +
+        $('prompt-name').textContent = 'Bill the Dolphin 🐬';
+        $('prompt-line').textContent = `Too heavy alone! Bring ${DOLPHIN.helpersNeeded} friends and push Bill into the sea. ` +
           `(${Math.min(this._friendsInParade(D.cr.group.position, 15), DOLPHIN.helpersNeeded)}/${DOLPHIN.helpersNeeded} friends)`;
         $('prompt-progress').style.display = 'none';
         return;

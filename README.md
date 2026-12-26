@@ -60,12 +60,12 @@ parade (the ocelot certainly notices).
 make a necklace 📿. Walk up to any friend and press E / 🐾 to give it; they
 wear it for the rest of the game, and it earns a big chunk of trust for free. Picked flowers grow back.
 
-**A dolphin is stranded on the west beach.** It's far too heavy for one
-capybara — come back with friends in your parade and push it into the sea
-together. It doesn't forget a favour: swim up to it, look toward an island,
-and press E / 🐾 to ride there on its back while your parade swims behind.
-Press again to hop off early. It waits wherever you leave it, and a squeak
-by the sea calls it back to you.
+**Bill the Dolphin is stranded on the west beach,** and far too heavy for one
+capybara — come back with friends in your parade and push Bill into the sea
+together. Bill doesn't forget a favour: swim alongside, look toward an
+island, and press E / 🐾 to ride there while your parade swims behind. Press
+again to hop off early. Bill waits wherever you hop off, and a squeak by the
+sea calls Bill back to you.
 
 **An old log stands on the north-east shore,** beside a big stone plate with
 a paw print on it. Pile six animals onto the plate (you and any little

@@ -941,6 +941,10 @@ springs, rice paddies, riverbank); narrative hook: the annual pilgrimage to
   - Tests that go through Begin set the "seen" flag first.
     `tests/legend.test.mjs` covers the rest.
 
+- **Commit 33: The dolphin is called Bill.** Named by the user. Every toast,
+  card and the README say Bill (or Bill the Dolphin); code still says
+  `dolphin`. The text uses no pronoun for Bill, so keep it that way.
+
 ### Status: feature-complete (as the v1 fetch-quest game)
 Remaining niceties if time allows: idle capybara ear wiggles, more ambient
 critters. The emoji want-icons depend on the device's emoji font (headless
